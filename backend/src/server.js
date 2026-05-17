@@ -17,6 +17,7 @@ const alertsRoutes = require("./routes/alerts");
 const forumRoutes = require("./routes/forum");
 const marketRoutes = require("./routes/market");
 const usersRoutes = require("./routes/users");
+const hardwareRoutes = require("./routes/hardware");
 const { seedDatabase } = require("./scripts/seedInternal");
 
 async function bootstrap() {
@@ -43,6 +44,7 @@ async function bootstrap() {
   app.use("/api/alerts", alertsRoutes);
   app.use("/api/community", forumRoutes);
   app.use("/api/market", marketRoutes);
+  app.use("/api/hardware", hardwareRoutes);
 
   const uri = process.env.MONGODB_URI || "mongodb://localhost:27017/smart_solar_irrigation";
 
