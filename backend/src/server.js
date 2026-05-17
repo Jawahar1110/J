@@ -1,0 +1,95 @@
+require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
+
+const http = require("http");
+const express = require("express");
+const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const { Server } = require("socket.io");
+
+const { connectDB } = require("./config/db");
+const Farm = require("./models/Farm");
+const { createSimulator } = require("./services/iotSimulator");
+const { processFarmAlerts } = require("./services/alerting");
+
+const authRoutes = require("./routes/auth");
+const farmsRoutes = require("./routes/farms");
+const alertsRoutes = require("./routes/alerts");
+const forumRoutes = require("./routes/forum");
+const marketRoutes = require("./routes/market");
+const usersRoutes = require("./routes/users");
+const { seedDatabase } = require("./scripts/seedInternal");
+
+async function bootstrap() {
+  const app = express();
+  const server = http.createServer(app);
+  const io = new Server(server, {
+    cors: {
+      origin: process.env.FRONTEND_ORIGIN?.split(",").map((s) => s.trim()) || "*",
+      methods: ["GET", "POST", "PATCH"],
+    },
+  });
+
+  app.set("io", io);
+
+  app.use(cors({ origin: process.env.FRONTEND_ORIGIN || true }));
+  app.use(express.json());
+
+  app.get("/health", (_req, res) => res.json({ ok: true, service: "solar-irrigation-api" }));
+
+  app.use("/api/auth", authRoutes);
+  app.use("/api/users", usersRoutes);
+  app.use("/api/farms", farmsRoutes);
+  app.use("/api/alerts", alertsRoutes);
+  app.use("/api/community", forumRoutes);
+  app.use("/api/market", marketRoutes);
+
+  const uri = process.env.MONGODB_URI || "mongodb://localhost:27017/smart_solar_irrigation";
+
+  io.use((socket, next) => next());
+
+  io.on("connection", (socket) => {
+    socket.on("farm:subscribe", ({ farmId, token }) => {
+      socket.join(`farm:${farmId}`);
+      if (token) socket.join(`jwt:${token.slice(0, 12)}`);
+    });
+
+    socket.on("user:subscribe", ({ token }) => {
+      if (!token || !process.env.JWT_SECRET) return;
+      try {
+        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        const sub = payload.sub || payload.id;
+        if (sub) socket.join(`user:${sub}`);
+      } catch {
+        /* ignore malformed token */
+      }
+    });
+  });
+
+  try {
+    await connectDB(uri);
+    await seedDatabase();
+  } catch (err) {
+    console.error("[mongo] Cannot connect:", err.message);
+    console.error("Ensure MongoDB is running and MONGODB_URI is correct.");
+    process.exitCode = 1;
+    throw err;
+  }
+
+  const { sampleFarm } = createSimulator(io, (farm, rules) => processFarmAlerts(io, farm, rules));
+
+  setInterval(async () => {
+    const farms = await Farm.find().limit(160).select("_id");
+    for (const f of farms) {
+      sampleFarm(f._id.toString()).catch(() => {});
+    }
+  }, 4000);
+
+  const port = process.env.PORT || 5000;
+
+  server.listen(port, () => {
+    console.log(`API listening on http://localhost:${port}`);
+    console.log(`Realtime namespace ready (socket.io)`);
+  });
+}
+
+bootstrap().catch(() => {});

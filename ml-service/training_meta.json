@@ -1,0 +1,7 @@
+{
+  "records": 420,
+  "classification_macro_f1": 0.9568645640074211,
+  "avg_positive_probability_holdout": 0.5107526881720429,
+  "regression_mae_liters_holdout": 247.97507150491634,
+  "artifacts": "artifact_bundle.joblib"
+}

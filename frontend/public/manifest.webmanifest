@@ -1,0 +1,15 @@
+{
+  "name": "Solar Irrigation Intelligence",
+  "short_name": "SolarIrr",
+  "display": "standalone",
+  "start_url": ".",
+  "background_color": "#f8fafc",
+  "theme_color": "#1F5D3F",
+  "icons": [
+    {
+      "src": "/leaf.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

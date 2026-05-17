@@ -1,0 +1,265 @@
+const express = require("express");
+const axios = require("axios");
+const Farm = require("../models/Farm");
+const IrrigationLog = require("../models/IrrigationLog");
+const CropProfile = require("../models/CropProfile");
+const { auth } = require("../middleware/auth");
+const { evaluateAutomation } = require("../services/ruleEngine");
+const { soilAdvisoryForFarm } = require("../services/soilAdvisory");
+const { persistAlert } = require("../services/alerting");
+const { signTransaction } = require("../services/ledger");
+
+const router = express.Router();
+
+router.use(auth(true));
+
+router.get("/", async (req, res) => {
+  let farms;
+  if (req.user.role === "admin") {
+    farms = await Farm.find().populate("owner", "name email role");
+  } else {
+    farms = await Farm.find({ owner: req.user._id });
+  }
+  return res.json({ farms });
+});
+
+router.get("/community-summary", async (req, res) => {
+  const farms = await Farm.find().limit(120).lean();
+  const anonymized = farms.map((f) => ({
+    id: f._id,
+    region: f.regionLabel,
+    litersPerWeekPerAcre: f.irrigationHistorySummary?.litersThisWeek / Math.max(f.farmSizeAcres, 0.25),
+    efficiencyScore: f.irrigationHistorySummary?.efficiencyScore ?? 0.7,
+    moisture: f.simulation?.soilMoisturePct ?? 0,
+    waterStressRisk: Math.max(0, 60 - (f.simulation?.soilMoisturePct ?? 0)) / 100,
+  }));
+
+  const usagePerAcre = anonymized.map((x) => x.litersPerWeekPerAcre);
+  const avgUsage = usagePerAcre.length
+    ? usagePerAcre.reduce((a, b) => a + b, 0) / usagePerAcre.length
+    : 0;
+  const avgEff =
+    anonymized.reduce((acc, cur) => acc + cur.efficiencyScore, 0) / Math.max(anonymized.length, 1);
+
+  return res.json({
+    aggregates: anonymized,
+    kpis: {
+      avgLitersPerAcreWeek: avgUsage,
+      avgEfficiencyScore: avgEff,
+      farmCount: anonymized.length,
+    },
+    waterBalance: {
+      simulatedCommunityTankPct: boundedAvg(anonymized.map((x) => 70 - x.waterStressRisk * 30)),
+      trend: "+2.5% WoW (simulated)",
+    },
+  });
+});
+
+router.get("/crops/catalog", async (req, res) => {
+  const crops = await CropProfile.find().sort({ slug: 1 }).lean();
+  return res.json({ crops });
+});
+
+function boundedAvg(arr) {
+  if (!arr.length) return 0;
+  const v = arr.reduce((a, b) => a + b, 0) / arr.length;
+  return Math.round(v * 10) / 10;
+}
+
+router.get("/:id", async (req, res) => {
+  const farm = await Farm.findById(req.params.id).populate("owner", "name email role");
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (req.user.role !== "admin" && farm.owner._id?.toString() !== req.user._id.toString()) {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  return res.json({ farm });
+});
+
+router.patch("/:id", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (req.user.role !== "admin" && farm.owner.toString() !== req.user._id.toString()) {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const allowed = [
+    "name",
+    "regionLabel",
+    "farmSizeAcres",
+    "cropSlug",
+    "growthStage",
+    "irrigationModeDesired",
+    "waterSource",
+    "thresholds",
+    "schedules",
+  ];
+  for (const key of allowed) {
+    if (req.body[key] !== undefined) farm[key] = req.body[key];
+  }
+  await farm.save();
+  return res.json({ farm });
+});
+
+router.post("/:id/irrigation/mode", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (farm.owner.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const { mode } = req.body;
+  if (!["manual", "auto"].includes(mode)) return res.status(400).json({ message: "Invalid mode" });
+  farm.irrigationModeDesired = mode;
+  await farm.save();
+  return res.json({ farm });
+});
+
+router.post("/:id/irrigation/manual", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (farm.owner.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const { action } = req.body;
+  const crop = await CropProfile.findOne({ slug: farm.cropSlug });
+  const liters = crop?.stages?.litersPerCycle ?? 2600;
+
+  if (action === "start") {
+    farm.irrigation.status = "ON";
+    farm.irrigation.currentCycleStartedAt = new Date();
+    await IrrigationLog.create({
+      farm: farm._id,
+      actor: "manual",
+      event: "START",
+      durationMin: farm.irrigation.runtimeHoursEst ? farm.irrigation.runtimeHoursEst * 60 : 90,
+      volumeLitersEst: liters,
+      snapshot: farm.simulation,
+      blockchainHash: signTransaction({
+        farmId: farm._id,
+        liters: liters,
+        actor: "manual",
+      }),
+    });
+    await persistAlert({
+      farmId: farm._id,
+      userId: farm.owner,
+      type: "irrigation_started",
+      title: "Irrigation started",
+      message: "Manual irrigation cycle initiated.",
+      severity: "info",
+    });
+  } else if (action === "stop") {
+    farm.irrigation.status = "OFF";
+    await IrrigationLog.create({
+      farm: farm._id,
+      actor: "manual",
+      event: "STOP",
+      snapshot: farm.simulation,
+    });
+    await persistAlert({
+      farmId: farm._id,
+      userId: farm.owner,
+      type: "irrigation_stopped",
+      title: "Irrigation stopped",
+      message: "Manual stop recorded.",
+      severity: "info",
+    });
+  } else {
+    return res.status(400).json({ message: "action must be start|stop" });
+  }
+
+  await farm.save();
+  return res.json({ farm });
+});
+
+router.get("/:id/logs", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (farm.owner.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const logs = await IrrigationLog.find({ farm: farm._id }).sort({ createdAt: -1 }).limit(200).lean();
+  return res.json({ logs });
+});
+
+router.get("/:id/advisory/soil", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (farm.owner.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const payload = await soilAdvisoryForFarm(farm.toObject({ virtuals: true }));
+  return res.json(payload);
+});
+
+router.post("/:id/rules/evaluate", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (farm.owner.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const result = await evaluateAutomation(farm);
+  await farm.save();
+  return res.json({ farm, result });
+});
+
+router.post("/:id/predict", async (req, res) => {
+  const farm = await Farm.findById(req.params.id).lean();
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  if (farm.owner.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    return res.status(403).json({ message: "Forbidden" });
+  }
+  const mlUrl = process.env.ML_SERVICE_URL || "http://127.0.0.1:5050";
+  const crop = await CropProfile.findOne({ slug: farm.cropSlug }).lean();
+
+  try {
+    const { data } = await axios.post(
+      `${mlUrl}/predict`,
+      {
+        soilMoisture: farm.simulation?.soilMoisturePct ?? 40,
+        tempC: farm.simulation?.ambientTempC ?? 28,
+        humidityPct: farm.simulation?.humidityPct ?? 60,
+        rainProb: farm.lastWeather?.rainProbabilityPct ?? 30,
+        et: crop?.stages?.etReferenceMmPerDay ?? 5,
+        cropStage: farm.growthStage,
+      },
+      { timeout: 5000 }
+    );
+    await persistAlert({
+      farmId: farm._id,
+      userId: farm.owner,
+      type: "prediction_ready",
+      title: "New AI irrigation outlook",
+      message: `${data.irrigate ? "Irrigation suggested" : "Likely idle window"} (${Math.round(data.confidence * 100)}% confidence).`,
+      severity: "info",
+      meta: data,
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(502).json({
+      message:
+        "Could not reach ML service. Train the model (`ml-service/train_model.py`), run Flask, then retry.",
+      detail: err.message,
+    });
+  }
+});
+
+router.get("/:id/ledger", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  
+  const logs = await IrrigationLog.find({ 
+    farm: farm._id, 
+    blockchainHash: { $ne: "" } 
+  }).sort({ createdAt: -1 }).limit(100).lean();
+  
+  return res.json({ 
+    ledger: logs.map(l => ({
+      timestamp: l.createdAt,
+      volume: l.volumeLitersEst,
+      actor: l.actor,
+      hash: l.blockchainHash,
+      status: "Verified on Simulated Chain"
+    }))
+  });
+});
+
+module.exports = router;
