@@ -49,6 +49,8 @@ router.post("/telemetry", async (req, res) => {
     if (typeof npkP === "number") farm.simulation.npkP = npkP;
     if (typeof npkK === "number") farm.simulation.npkK = npkK;
 
+    farm.simulation.lastTelemetryReceivedAt = new Date();
+
     await farm.save();
 
     // Broadcast the update in real-time to all connected React clients via WebSockets

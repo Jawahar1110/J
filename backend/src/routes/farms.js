@@ -20,6 +20,42 @@ router.get("/", async (req, res) => {
   } else {
     farms = await Farm.find({ owner: req.user._id });
   }
+
+  if (process.env.DISABLE_SIMULATOR === "true") {
+    farms = farms.map((f) => {
+      const farmObj = f.toObject ? f.toObject() : f;
+      const isHardwareConnected = farmObj.simulation && farmObj.simulation.lastTelemetryReceivedAt && 
+        (new Date() - new Date(farmObj.simulation.lastTelemetryReceivedAt) < 60000);
+      
+      if (!isHardwareConnected && farmObj.simulation) {
+        farmObj.simulation.soilMoisturePct = 0;
+        farmObj.simulation.soilPh = 0;
+        farmObj.simulation.waterTdsPpm = 0;
+        farmObj.simulation.ambientTempC = 0;
+        farmObj.simulation.humidityPct = 0;
+        farmObj.simulation.solarVoltageV = 0;
+        farmObj.simulation.solarCurrentA = 0;
+        farmObj.simulation.pumpWaterLevelPct = 0;
+        farmObj.simulation.tankLevelPct = 0;
+        farmObj.simulation.npkN = 0;
+        farmObj.simulation.npkP = 0;
+        farmObj.simulation.npkK = 0;
+        if (farmObj.pump) {
+          farmObj.pump.motorTempC = 0;
+          farmObj.pump.currentAmps = 0;
+          farmObj.pump.failureRiskScore = 0;
+        }
+        if (farmObj.lastWeather) {
+          farmObj.lastWeather.description = "N/A";
+          farmObj.lastWeather.rainProbabilityPct = 0;
+          farmObj.lastWeather.tempC = 0;
+          farmObj.lastWeather.source = "N/A";
+        }
+      }
+      return farmObj;
+    });
+  }
+
   return res.json({ farms });
 });
 
@@ -72,7 +108,41 @@ router.get("/:id", async (req, res) => {
   if (req.user.role !== "admin" && farm.owner._id?.toString() !== req.user._id.toString()) {
     return res.status(403).json({ message: "Forbidden" });
   }
-  return res.json({ farm });
+
+  let farmObj = farm.toObject();
+
+  if (process.env.DISABLE_SIMULATOR === "true") {
+    const isHardwareConnected = farmObj.simulation && farmObj.simulation.lastTelemetryReceivedAt && 
+      (new Date() - new Date(farmObj.simulation.lastTelemetryReceivedAt) < 60000);
+    
+    if (!isHardwareConnected && farmObj.simulation) {
+      farmObj.simulation.soilMoisturePct = 0;
+      farmObj.simulation.soilPh = 0;
+      farmObj.simulation.waterTdsPpm = 0;
+      farmObj.simulation.ambientTempC = 0;
+      farmObj.simulation.humidityPct = 0;
+      farmObj.simulation.solarVoltageV = 0;
+      farmObj.simulation.solarCurrentA = 0;
+      farmObj.simulation.pumpWaterLevelPct = 0;
+      farmObj.simulation.tankLevelPct = 0;
+      farmObj.simulation.npkN = 0;
+      farmObj.simulation.npkP = 0;
+      farmObj.simulation.npkK = 0;
+      if (farmObj.pump) {
+        farmObj.pump.motorTempC = 0;
+        farmObj.pump.currentAmps = 0;
+        farmObj.pump.failureRiskScore = 0;
+      }
+      if (farmObj.lastWeather) {
+        farmObj.lastWeather.description = "N/A";
+        farmObj.lastWeather.rainProbabilityPct = 0;
+        farmObj.lastWeather.tempC = 0;
+        farmObj.lastWeather.source = "N/A";
+      }
+    }
+  }
+
+  return res.json({ farm: farmObj });
 });
 
 router.patch("/:id", async (req, res) => {

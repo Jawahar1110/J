@@ -62,12 +62,17 @@ export const OverviewPage = () => {
   const { i18n } = useTranslation();
 
   const sim = farm?.simulation || {};
+  const isHardwareConnected = !!(sim.lastTelemetryReceivedAt && (new Date().getTime() - new Date(sim.lastTelemetryReceivedAt).getTime() < 60000));
+  const rainProb = farm?.lastWeather?.rainProbabilityPct ?? 0;
+  const healthScore = isHardwareConnected ? 94 : 0;
+  const healthLabel = isHardwareConnected ? "Excellent" : "Offline";
+  const healthColor = isHardwareConnected ? "#009c54" : "#9e9e9e";
 
   const handleVoiceSummary = () => {
     const isKN = i18n.language === 'kn';
     const text = isKN 
-      ? `ಹಲೋ ${user?.name}. ನಿಮ್ಮ ಜಮೀನಿನ ಮಣ್ಣಿನ ತೇವಾಂಶವು ${Math.round(sim.soilMoisturePct || 0)} ಪ್ರತಿಶತದಲ್ಲಿದೆ. ತಾಪಮಾನವು ${Math.round(sim.ambientTempC || 0)} ಡಿಗ್ರಿ ಆಗಿದೆ. ಮಳೆಯ ಸಂಭವನೀಯತೆ ಇಪ್ಪತ್ತೊಂದು ಪ್ರತಿಶತವಾಗಿದೆ. ಎಲ್ಲಾ ವ್ಯವಸ್ಥೆಗಳು ಸರಿಯಾಗಿ ಕಾರ್ಯನಿರ್ವಹಿಸುತ್ತಿವೆ.`
-      : `Hello ${user?.name}. Your farm's soil moisture is at ${Math.round(sim.soilMoisturePct || 0)} percent. The temperature is ${Math.round(sim.ambientTempC || 0)} degrees. Rain probability is 21 percent. All systems are operating normally.`;
+      ? `ಹಲೋ ${user?.name}. ನಿಮ್ಮ ಜಮೀನಿನ ಮಣ್ಣಿನ ತೇವಾಂಶವು ${Math.round(sim.soilMoisturePct || 0)} ಪ್ರತಿಶತದಲ್ಲಿದೆ. ತಾಪಮಾನವು ${Math.round(sim.ambientTempC || 0)} ಡಿಗ್ರಿ ಆಗಿದೆ. ಮಳೆಯ ಸಂಭವನೀಯತೆ ${rainProb} ಪ್ರತಿಶತವಾಗಿದೆ.`
+      : `Hello ${user?.name}. Your farm's soil moisture is at ${Math.round(sim.soilMoisturePct || 0)} percent. The temperature is ${Math.round(sim.ambientTempC || 0)} degrees. Rain probability is ${rainProb} percent.`;
     
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = isKN ? 'kn-IN' : 'en-US';
@@ -98,7 +103,7 @@ export const OverviewPage = () => {
     doc.text(`• Temperature: ${(sim.ambientTempC || 0).toFixed(1)}°C`, 25, 77);
     doc.text(`• Humidity: ${(sim.humidityPct || 0).toFixed(1)}%`, 25, 84);
     doc.text(`• Water Quality (TDS): ${(sim.waterTdsPpm || 0).toFixed(0)} ppm`, 25, 91);
-    doc.text(`• System Health Score: 94%`, 25, 98);
+    doc.text(`• System Health Score: ${healthScore}%`, 25, 98);
 
     doc.save(`${user?.farmName}_Report.pdf`);
   };
@@ -134,7 +139,7 @@ export const OverviewPage = () => {
         <Grid item xs={12} md={3}><StatCard title="Soil Moisture" value={`${(sim.soilMoisturePct || 0).toFixed(1)}%`} icon={WaterIcon} color="#009c54" /></Grid>
         <Grid item xs={12} md={3}><StatCard title="Temperature" value={`${(sim.ambientTempC || 0).toFixed(1)}°C`} icon={TempIcon} color="#ff9800" /></Grid>
         <Grid item xs={12} md={3}><StatCard title="Humidity" value={`${(sim.humidityPct || 0).toFixed(1)}%`} icon={HistoryIcon} color="#2196f3" /></Grid>
-        <Grid item xs={12} md={3}><StatCard title="Rain Probability" value="21%" icon={RainIcon} color="#3f51b5" /></Grid>
+        <Grid item xs={12} md={3}><StatCard title="Rain Probability" value={`${rainProb}%`} icon={RainIcon} color="#3f51b5" /></Grid>
         
         <Grid item xs={12} md={8}>
           <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
@@ -157,10 +162,11 @@ export const OverviewPage = () => {
            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
               <Typography variant="h6" fontWeight={700} sx={{ mb: 3 }}>System Health</Typography>
               <Stack spacing={3}>
-                 <CircularGauge value={94} label="Excellent" unit="%" color="#009c54" />
+                 <CircularGauge value={healthScore} label={healthLabel} unit="%" color={healthColor} />
                  <Divider />
                  <Typography variant="body2" color="text.secondary">
-                   All systems are operating within optimal parameters.
+                   {isHardwareConnected ? "All systems are operating within optimal parameters." : "Hardware is currently offline. Please power on your ESP32 node."}
+                   <br />
                    Active Farm: {user?.farmName}
                  </Typography>
               </Stack>
@@ -177,10 +183,17 @@ export const OverviewPage = () => {
 export const SoilAdvisoryPage = () => {
   const { farm } = useFarmData();
   const sim = farm?.simulation || {};
-  const ph = typeof sim.soilPh === 'number' ? Number(sim.soilPh.toFixed(1)) : 7.1;
-  const nVal = typeof sim.npkN === 'number' ? Number(sim.npkN.toFixed(1)) : 42.0;
-  const pVal = typeof sim.npkP === 'number' ? Number(sim.npkP.toFixed(1)) : 18.0;
-  const kVal = typeof sim.npkK === 'number' ? Number(sim.npkK.toFixed(1)) : 22.0;
+  
+  const isKN = useTranslation().i18n.language === 'kn';
+  const isHardwareConnected = !!(sim.lastTelemetryReceivedAt && (new Date().getTime() - new Date(sim.lastTelemetryReceivedAt).getTime() < 60000));
+  
+  const ph = isHardwareConnected ? (typeof sim.soilPh === 'number' ? Number(sim.soilPh.toFixed(1)) : 0) : 0;
+  const nVal = isHardwareConnected ? (typeof sim.npkN === 'number' ? Number(sim.npkN.toFixed(1)) : 0) : 0;
+  const pVal = isHardwareConnected ? (typeof sim.npkP === 'number' ? Number(sim.npkP.toFixed(1)) : 0) : 0;
+  const kVal = isHardwareConnected ? (typeof sim.npkK === 'number' ? Number(sim.npkK.toFixed(1)) : 0) : 0;
+
+  const phLabel = !isHardwareConnected ? (isKN ? "ಆಫ್‌ಲೈನ್" : "Offline") : ph > 7.5 ? (isKN ? "ಕ್ಷಾರೀಯ" : "Alkaline") : ph < 6.5 ? (isKN ? "ಆಮ್ಲೀಯ" : "Acidic") : (isKN ? "ಅತ್ಯುತ್ತಮ" : "Optimal");
+  const phColor = !isHardwareConnected ? "#9e9e9e" : ph > 7.5 ? "#f44336" : ph < 6.5 ? "#ff9800" : "#009c54";
 
   return (
     <Box>
@@ -191,9 +204,9 @@ export const SoilAdvisoryPage = () => {
                 <CircularGauge 
                   value={ph} 
                   max={14} 
-                  label={ph > 7.5 ? "Alkaline" : ph < 6.5 ? "Acidic" : "Optimal"} 
+                  label={phLabel} 
                   unit="pH" 
-                  color={ph > 7.5 ? "#f44336" : ph < 6.5 ? "#ff9800" : "#009c54"} 
+                  color={phColor} 
                 />
                 <Typography variant="caption" sx={{ mt: 2, display: 'block', textAlign: 'center' }}>
                   Optimal for: {farm?.cropSlug ? farm.cropSlug.toUpperCase() : 'Rice'}
@@ -204,9 +217,9 @@ export const SoilAdvisoryPage = () => {
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Nutrient Breakdown</Typography>
                 <Stack spacing={2}>
-                   <LinearGauge value={nVal} max={120} label="Nitrogen (N)" unit="mg/kg" ranges={[{start: 0, end: 30, color: '#ff9800', label: 'Low'}, {start: 30, end: 90, color: '#009c54', label: 'Optimal'}, {start: 90, end: 120, color: '#f44336', label: 'Excess'}]} />
-                   <LinearGauge value={pVal} max={60} label="Phosphorus (P)" unit="mg/kg" ranges={[{start: 0, end: 15, color: '#ff9800', label: 'Low'}, {start: 15, end: 45, color: '#009c54', label: 'Optimal'}, {start: 45, end: 60, color: '#f44336', label: 'Excess'}]} />
-                   <LinearGauge value={kVal} max={80} label="Potassium (K)" unit="mg/kg" ranges={[{start: 0, end: 20, color: '#ff9800', label: 'Low'}, {start: 20, end: 60, color: '#009c54', label: 'Optimal'}, {start: 60, end: 80, color: '#f44336', label: 'Excess'}]} />
+                   <LinearGauge value={nVal} max={120} label="Nitrogen (N)" unit="mg/kg" ranges={[{start: 0, end: 1, color: '#9e9e9e', label: 'Offline'}, {start: 1, end: 30, color: '#ff9800', label: 'Low'}, {start: 30, end: 90, color: '#009c54', label: 'Optimal'}, {start: 90, end: 120, color: '#f44336', label: 'Excess'}]} />
+                   <LinearGauge value={pVal} max={60} label="Phosphorus (P)" unit="mg/kg" ranges={[{start: 0, end: 1, color: '#9e9e9e', label: 'Offline'}, {start: 1, end: 15, color: '#ff9800', label: 'Low'}, {start: 15, end: 45, color: '#009c54', label: 'Optimal'}, {start: 45, end: 60, color: '#f44336', label: 'Excess'}]} />
+                   <LinearGauge value={kVal} max={80} label="Potassium (K)" unit="mg/kg" ranges={[{start: 0, end: 1, color: '#9e9e9e', label: 'Offline'}, {start: 1, end: 20, color: '#ff9800', label: 'Low'}, {start: 20, end: 60, color: '#009c54', label: 'Optimal'}, {start: 60, end: 80, color: '#f44336', label: 'Excess'}]} />
                 </Stack>
              </Paper>
           </Grid>
@@ -215,13 +228,18 @@ export const SoilAdvisoryPage = () => {
   );
 };
 
-/**
- * WATER QUALITY
- */
 export const WaterQualityPage = () => {
   const { farm } = useFarmData();
   const sim = farm?.simulation || {};
-  const tds = sim.waterTdsPpm || 196;
+  
+  const isKN = useTranslation().i18n.language === 'kn';
+  const isHardwareConnected = !!(sim.lastTelemetryReceivedAt && (new Date().getTime() - new Date(sim.lastTelemetryReceivedAt).getTime() < 60000));
+  
+  const tds = isHardwareConnected ? (sim.waterTdsPpm || 0) : 0;
+  const ecVal = isHardwareConnected ? (tds === 0 ? 0 : Number((tds / 640).toFixed(2))) : 0;
+
+  const tdsLabel = !isHardwareConnected ? (isKN ? "ಆಫ್‌ಲೈನ್" : "Offline") : tds < 300 ? (isKN ? "ಅತ್ಯುತ್ತಮ" : "Excellent") : (isKN ? "ನ್ಯಾಯೋಚಿತ" : "Fair");
+  const tdsColor = !isHardwareConnected ? "#9e9e9e" : tds < 300 ? "#009c54" : "#ff9800";
 
   return (
     <Box>
@@ -232,18 +250,20 @@ export const WaterQualityPage = () => {
                 <CircularGauge 
                   value={Math.round(tds)} 
                   max={1000} 
-                  label={tds < 300 ? "Excellent" : "Fair"} 
+                  label={tdsLabel} 
                   unit="ppm" 
-                  color={tds < 300 ? "#009c54" : "#ff9800"} 
+                  color={tdsColor} 
                 />
              </Paper>
           </Grid>
           <Grid item xs={12} md={6}>
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Salinity Index</Typography>
-                <LinearGauge value={0.4} max={2.0} label="Electrical Conductivity" unit="dS/m" />
+                <LinearGauge value={ecVal} max={2.0} label="Electrical Conductivity" unit="dS/m" />
                 <Divider sx={{ my: 2 }} />
-                <Typography variant="body2" color="text.secondary">Low salinity detected. No risk of soil degradation from irrigation water.</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {isHardwareConnected ? (tds < 300 ? "Low salinity detected. No risk of soil degradation from irrigation water." : "Elevated minerals found. Monitor for potential crusting.") : "Hardware is currently offline. Power on ESP32 node to measure EC levels."}
+                </Typography>
              </Paper>
           </Grid>
        </Grid>
@@ -259,17 +279,22 @@ export const PumpHealthPage = () => {
   const pump = farm?.pump || {};
   const sim = farm?.simulation || {};
 
+  const isHardwareConnected = !!(sim.lastTelemetryReceivedAt && (new Date().getTime() - new Date(sim.lastTelemetryReceivedAt).getTime() < 60000));
+
   // Formatted values with strict numeric type handling to avoid decimal overlapping
-  const currentAmps = typeof pump.currentAmps === 'number' ? Number(pump.currentAmps.toFixed(2)) : 0;
-  const voltage = typeof sim.solarVoltageV === 'number' ? Number(sim.solarVoltageV.toFixed(1)) : 24.0;
-  const motorTemp = typeof pump.motorTempC === 'number' ? Number(pump.motorTempC.toFixed(1)) : 42.0;
+  const currentAmps = isHardwareConnected ? (typeof pump.currentAmps === 'number' ? Number(pump.currentAmps.toFixed(2)) : 0) : 0;
+  const voltage = isHardwareConnected ? (typeof sim.solarVoltageV === 'number' ? Number(sim.solarVoltageV.toFixed(1)) : 0) : 0;
+  const motorTemp = isHardwareConnected ? (typeof pump.motorTempC === 'number' ? Number(pump.motorTempC.toFixed(1)) : 0) : 0;
 
   // Map vibration level
-  let vibrationLevel = 1.2;
-  if (pump.vibration === 'medium') vibrationLevel = 4.8;
-  else if (pump.vibration === 'high') vibrationLevel = 8.6;
+  let vibrationLevel = 0;
+  if (isHardwareConnected) {
+    if (pump.vibration === 'medium') vibrationLevel = 4.8;
+    else if (pump.vibration === 'high') vibrationLevel = 8.6;
+    else vibrationLevel = 1.2;
+  }
 
-  const vibrationLabel = pump.vibration ? pump.vibration.charAt(0).toUpperCase() + pump.vibration.slice(1) : "Low";
+  const vibrationLabel = isHardwareConnected ? (pump.vibration ? pump.vibration.charAt(0).toUpperCase() + pump.vibration.slice(1) : "Low") : "Offline";
 
   return (
     <Box>
@@ -278,18 +303,18 @@ export const PumpHealthPage = () => {
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 3 }}>Motor Performance</Typography>
                 <Stack direction="row" spacing={2}>
-                   <HalfDialGauge value={currentAmps} max={20} label="CURRENT" unit="Amps" subLabel="Stable" />
-                   <HalfDialGauge value={voltage} max={50} label="VOLTAGE" unit="V" color="#ff9800" subLabel="Solar Powered" />
-                   <HalfDialGauge value={motorTemp} max={100} label="TEMP" unit="°C" color="#f44336" subLabel="Motor Core" />
+                   <HalfDialGauge value={currentAmps} max={20} label="CURRENT" unit="Amps" subLabel={isHardwareConnected ? "Stable" : "Offline"} />
+                   <HalfDialGauge value={voltage} max={50} label="VOLTAGE" unit="V" color="#ff9800" subLabel={isHardwareConnected ? "Solar Powered" : "Offline"} />
+                   <HalfDialGauge value={motorTemp} max={100} label="TEMP" unit="°C" color="#f44336" subLabel={isHardwareConnected ? "Motor Core" : "Offline"} />
                 </Stack>
              </Paper>
           </Grid>
           <Grid item xs={12} md={4}>
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Vibration Analysis</Typography>
-                <CircularGauge value={vibrationLevel} max={10} label={vibrationLabel} unit="Hz" color={vibrationLevel > 6 ? "#f44336" : vibrationLevel > 3 ? "#ff9800" : "#009c54"} />
+                <CircularGauge value={vibrationLevel} max={10} label={vibrationLabel} unit="Hz" color={!isHardwareConnected ? "#9e9e9e" : vibrationLevel > 6 ? "#f44336" : vibrationLevel > 3 ? "#ff9800" : "#009c54"} />
                 <Typography variant="caption" sx={{ mt: 2, display: 'block', textAlign: 'center' }}>
-                  {pump.state === 'MAINTENANCE_REQUIRED' ? "Bearing maintenance suggestion raised" : "Healthy bearing state detected"}
+                  {!isHardwareConnected ? "Hardware is currently offline." : pump.state === 'MAINTENANCE_REQUIRED' ? "Bearing maintenance suggestion raised" : "Healthy bearing state detected"}
                 </Typography>
              </Paper>
           </Grid>
@@ -549,20 +574,21 @@ export const CommunityPage = () => (
 export const DecisionEnginePage = () => {
   const { farm } = useFarmData();
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
+  const [prediction, setPrediction] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const sim = farm?.simulation || {};
+  const isHardwareConnected = !!(sim.lastTelemetryReceivedAt && (new Date().getTime() - new Date(sim.lastTelemetryReceivedAt).getTime() < 60000));
+  const rainProb = farm?.lastWeather?.rainProbabilityPct ?? 0;
 
   const runPrediction = async () => {
     if (!farm?._id) return;
     setLoading(true);
-    setResult(null);
+    setPrediction(null);
     setError(null);
     try {
       const res = await api.post(`/api/farms/${farm._id}/predict`);
-      // The backend returns { recommendation: "...", moisture: ... }
-      setResult(res.data.recommendation || "Based on your current soil data, no immediate irrigation is required.");
+      setPrediction(res.data);
     } catch (err: any) {
       console.error(err);
       setError("AI Service Offline. Ensure the Flask ML service is running on Port 5050.");
@@ -584,16 +610,39 @@ export const DecisionEnginePage = () => {
             </Box>
          </Stack>
          <Grid container spacing={2}>
-            <Grid item xs={12} md={3}><StatCard title="Soil Moisture" value={`${(sim.soilMoisturePct || 0).toFixed(1)}%`} icon={WaterIcon} /></Grid>
-            <Grid item xs={12} md={3}><StatCard title="Rain Prob." value="21%" icon={RainIcon} /></Grid>
-            <Grid item xs={12} md={3}><StatCard title="Humidity" value={`${(sim.humidityPct || 0).toFixed(1)}%`} icon={HistoryIcon} /></Grid>
-            <Grid item xs={12} md={3}><StatCard title="Current Temp" value={`${(sim.ambientTempC || 0).toFixed(1)}°C`} icon={TempIcon} /></Grid>
+            <Grid item xs={12} md={3}><StatCard title="Soil Moisture" value={`${(isHardwareConnected ? (sim.soilMoisturePct || 0) : 0).toFixed(1)}%`} icon={WaterIcon} /></Grid>
+            <Grid item xs={12} md={3}><StatCard title="Rain Prob." value={`${rainProb}%`} icon={RainIcon} /></Grid>
+            <Grid item xs={12} md={3}><StatCard title="Humidity" value={`${(isHardwareConnected ? (sim.humidityPct || 0) : 0).toFixed(1)}%`} icon={HistoryIcon} /></Grid>
+            <Grid item xs={12} md={3}><StatCard title="Current Temp" value={`${(isHardwareConnected ? (sim.ambientTempC || 0) : 0).toFixed(1)}°C`} icon={TempIcon} /></Grid>
          </Grid>
          
-         {result && (
-           <Box sx={{ mt: 3, p: 2, borderRadius: 3, bgcolor: '#f0f9f4', border: '1px solid #c8e6c9' }}>
-              <Typography variant="subtitle2" fontWeight={700} color="#2e7d32" sx={{ mb: 1 }}>🤖 AI INSIGHT:</Typography>
-              <Typography variant="body2">{result}</Typography>
+         {prediction && (
+           <Box sx={{ mt: 4, p: 3, borderRadius: 3, bgcolor: prediction.irrigate ? '#e8f5e9' : '#f5f5f5', border: prediction.irrigate ? '2px solid #009c54' : '1px solid #ddd' }}>
+              <Typography variant="h5" fontWeight={800} color={prediction.irrigate ? '#007a41' : '#555'} sx={{ mb: 1.5 }}>
+                🤖 AI RECOMMENDS: {prediction.irrigate ? "IRRIGATE NOW" : "WAIT / NO IRRIGATION NEEDED"}
+              </Typography>
+              <Grid container spacing={3} sx={{ mb: 2 }}>
+                <Grid item xs={12} sm={4}>
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>CONFIDENCE LEVEL</Typography>
+                    <Typography variant="h6" fontWeight={700}>{(prediction.confidence * 100).toFixed(1)}%</Typography>
+                  </Paper>
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>RECOMMENDED VOLUME</Typography>
+                    <Typography variant="h6" fontWeight={700}>{prediction.recommended_liters ? `${prediction.recommended_liters.toFixed(0)} Liters` : "0 Liters"}</Typography>
+                  </Paper>
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>SUGGESTED RUNTIME</Typography>
+                    <Typography variant="h6" fontWeight={700}>{prediction.recommended_duration_hours ? `${prediction.recommended_duration_hours.toFixed(2)} Hours` : "0 Hours"}</Typography>
+                  </Paper>
+                </Grid>
+              </Grid>
+              <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.secondary', mb: 1 }}>Reasoning Details:</Typography>
+              <Typography variant="body2">{prediction.explanation || "Model combines real-time soil hydration data with microclimate readings."}</Typography>
            </Box>
          )}
 
@@ -606,12 +655,12 @@ export const DecisionEnginePage = () => {
 
          <Box sx={{ mt: 4, textAlign: 'center' }}>
             <Button 
-              variant="contained" 
-              size="large" 
-              disabled={loading}
-              onClick={runPrediction}
-              startIcon={loading ? null : <AIClockIcon />} 
-              sx={{ bgcolor: '#009c54', px: 4, py: 1.5, borderRadius: 3, fontWeight: 700 }}
+               variant="contained" 
+               size="large" 
+               disabled={loading}
+               onClick={runPrediction}
+               startIcon={loading ? null : <AIClockIcon />} 
+               sx={{ bgcolor: '#009c54', px: 4, py: 1.5, borderRadius: 3, fontWeight: 700 }}
             >
                {loading ? "Analyzing..." : "Run AI Prediction"}
             </Button>

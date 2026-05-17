@@ -5,6 +5,14 @@ const router = express.Router();
 router.use(auth(true));
 
 router.get("/mock-prices", (req, res) => {
+  if (process.env.DISABLE_SIMULATOR === "true") {
+    return res.json({
+      refreshedAt: new Date(),
+      inputs: [],
+      crops: [],
+      message: "Market data offline in hardware-only mode."
+    });
+  }
   const inputs = [
     {
       sku: "LIME_BAG_50KG",

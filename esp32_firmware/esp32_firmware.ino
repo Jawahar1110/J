@@ -233,14 +233,14 @@ void pollPumpCommand() {
       const char* fertilizerStatus = doc["fertilizerStatus"]; // "ON" or "OFF"
 
       Serial.print("Actuator query success. Mode: ");
-      Serial.print(mode);
+      Serial.print(mode ? mode : "NULL");
       Serial.print(" | Pump Target: ");
-      Serial.print(pumpStatus);
+      Serial.print(pumpStatus ? pumpStatus : "NULL");
       Serial.print(" | Solenoid Target: ");
-      Serial.println(fertilizerStatus);
+      Serial.println(fertilizerStatus ? fertilizerStatus : "NULL");
 
       // Actuate physical water pump relay
-      if (strcmp(pumpStatus, "ON") == 0) {
+      if (pumpStatus && strcmp(pumpStatus, "ON") == 0) {
         digitalWrite(PUMP_RELAY_PIN, HIGH); // Turn relay ON
         Serial.println("⚡ PHYSICAL WATER PUMP RELAY TOGGLED ON [GPIO 23 = HIGH]");
       } else {

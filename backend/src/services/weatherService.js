@@ -25,6 +25,15 @@ async function fetchWeatherSnapshot(city) {
       /* fallthrough mock */
     }
   }
+  if (process.env.DISABLE_SIMULATOR === "true") {
+    return {
+      description: "N/A",
+      rainProbabilityPct: 0,
+      tempC: 0,
+      fetchedAt: new Date(),
+      source: "N/A",
+    };
+  }
   const hour = new Date().getUTCHours();
   const pseudo = Math.sin(hour / 24) * 30 + 50;
   return {

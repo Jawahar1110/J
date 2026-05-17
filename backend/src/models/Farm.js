@@ -78,6 +78,7 @@ const simulationSchema = new mongoose.Schema(
     npkN: { type: Number, default: 42 },
     npkP: { type: Number, default: 18 },
     npkK: { type: Number, default: 22 },
+    lastTelemetryReceivedAt: { type: Date },
   },
   { _id: false }
 );
