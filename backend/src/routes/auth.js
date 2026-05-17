@@ -118,6 +118,29 @@ router.post("/send-otp", async (req, res) => {
 
     console.log(`\n\n=== MOCK SMS SENT TO ${phone} ===\nYour AgriSmart OTP is: ${otp}\n===============================\n\n`);
 
+    // Real SMS delivery via Twilio (if credentials exist)
+    if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) {
+      try {
+        const twilio = require("twilio")(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+        let formattedPhone = phone.trim();
+        if (!formattedPhone.startsWith("+")) {
+          if (formattedPhone.length === 10) {
+            formattedPhone = "+91" + formattedPhone;
+          } else {
+            formattedPhone = "+" + formattedPhone;
+          }
+        }
+        await twilio.messages.create({
+          body: `Your AgriSmart OTP is: ${otp}`,
+          to: formattedPhone,
+          from: process.env.TWILIO_PHONE_NUMBER,
+        });
+        console.log(`[Twilio] Real SMS successfully sent to ${formattedPhone}`);
+      } catch (err) {
+        console.error("[Twilio Error] Failed to send real SMS: ", err.message);
+      }
+    }
+
     return res.json({ message: "OTP sent successfully." });
   } catch (e) {
     return res.status(500).json({ message: e.message || "Server error" });
