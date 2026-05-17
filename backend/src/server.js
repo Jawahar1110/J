@@ -31,7 +31,8 @@ async function bootstrap() {
 
   app.set("io", io);
 
-  app.use(cors({ origin: process.env.FRONTEND_ORIGIN || true }));
+  const allowedOrigins = process.env.FRONTEND_ORIGIN ? process.env.FRONTEND_ORIGIN.split(",").map(s => s.trim()) : true;
+  app.use(cors({ origin: allowedOrigins }));
   app.use(express.json());
 
   app.get("/health", (_req, res) => res.json({ ok: true, service: "solar-irrigation-api" }));

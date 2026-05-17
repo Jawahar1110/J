@@ -29,6 +29,8 @@ interface AuthContextShape {
   activeFarmId: string | null;
   login(email: string, password: string): Promise<void>;
   register(payload: { email: string; password: string; name: string; role?: string; farmName?: string; location?: string }): Promise<void>;
+  sendOtp(phone: string): Promise<void>;
+  loginWithOtp(phone: string, otp: string): Promise<void>;
   logout(): void;
 }
 
@@ -104,6 +106,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(nextToken);
   }, []);
 
+  const sendOtp = useCallback(async (phone: string) => {
+    await api.post("/api/auth/send-otp", { phone });
+  }, []);
+
+  const loginWithOtp = useCallback(async (phone: string, otp: string) => {
+    const res = await api.post("/api/auth/verify-otp", { phone, otp });
+    const nextToken = res.data.token as string;
+    localStorage.setItem(STORAGE_TOKEN, nextToken);
+    setToken(nextToken);
+  }, []);
+
   const value = useMemo(
     (): AuthContextShape => ({
       token,
@@ -113,9 +126,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       selectFarm,
       login,
       register,
+      sendOtp,
+      loginWithOtp,
       logout,
     }),
-    [token, user, farms, activeFarmId, selectFarm, login, register, logout]
+    [token, user, farms, activeFarmId, selectFarm, login, register, sendOtp, loginWithOtp, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

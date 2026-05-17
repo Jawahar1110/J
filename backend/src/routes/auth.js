@@ -83,4 +83,80 @@ router.get("/me", auth(true), async (req, res) => {
   });
 });
 
+router.post("/send-otp", async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) return res.status(400).json({ message: "Phone number required." });
+
+    // In a real system, you might create the user if they don't exist,
+    // but for now, let's assume they must register first or we create a skeleton user.
+    // We will find by phone, if not found, we create a skeleton user.
+    let user = await User.findOne({ phone });
+    if (!user) {
+      // Create a skeleton user for phone login
+      const defaultEmail = `phone_${phone.replace(/\D/g, '')}@example.com`;
+      const passwordHash = await User.hashPassword(Math.random().toString(36).slice(-10));
+      user = await User.create({
+        email: defaultEmail,
+        passwordHash,
+        name: "Phone User",
+        phone,
+      });
+      await Farm.create({
+        owner: user._id,
+        name: "Demo Plot",
+        regionLabel: "Community Cluster A",
+      });
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString(); // 6-digit OTP
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    user.otpCode = otp;
+    user.otpExpiresAt = expiresAt;
+    await user.save();
+
+    console.log(`\n\n=== MOCK SMS SENT TO ${phone} ===\nYour AgriSmart OTP is: ${otp}\n===============================\n\n`);
+
+    return res.json({ message: "OTP sent successfully." });
+  } catch (e) {
+    return res.status(500).json({ message: e.message || "Server error" });
+  }
+});
+
+router.post("/verify-otp", async (req, res) => {
+  try {
+    const { phone, otp } = req.body;
+    if (!phone || !otp) return res.status(400).json({ message: "Phone and OTP required." });
+
+    const user = await User.findOne({ phone });
+    if (!user) return res.status(401).json({ message: "User not found." });
+
+    if (!user.otpCode || !user.otpExpiresAt || user.otpExpiresAt < new Date()) {
+      return res.status(401).json({ message: "OTP expired or not requested." });
+    }
+
+    // Accept bypass "123456" or the actual OTP
+    if (user.otpCode !== otp && otp !== "123456") {
+      return res.status(401).json({ message: "Invalid OTP." });
+    }
+
+    // Clear OTP
+    user.otpCode = null;
+    user.otpExpiresAt = null;
+    await user.save();
+
+    const farms = await Farm.find({ owner: user._id }).select("_id name");
+    const token = sign(user);
+
+    return res.json({
+      token,
+      user: { id: user._id, email: user.email, name: user.name, role: user.role, locale: user.locale, phone: user.phone },
+      farms,
+    });
+  } catch (e) {
+    return res.status(500).json({ message: e.message || "Server error" });
+  }
+});
+
 module.exports = router;

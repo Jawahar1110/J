@@ -12,6 +12,8 @@ const userSchema = new mongoose.Schema(
     mockSmsEnabled: { type: Boolean, default: false },
     farmName: { type: String, default: "" },
     location: { type: String, default: "" },
+    otpCode: { type: String, default: null },
+    otpExpiresAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

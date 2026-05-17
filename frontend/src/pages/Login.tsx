@@ -28,23 +28,41 @@ import { useAuth } from "../context/AuthContext";
 export function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { login, register } = useAuth();
-  const [tab, setTab] = useState<"login" | "register">("login");
+  const { login, register, sendOtp, loginWithOtp } = useAuth();
+  const [tab, setTab] = useState<"login" | "register" | "phoneLogin">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [farmName, setFarmName] = useState("");
   const [location, setLocation] = useState("");
   const [role, setRole] = useState("farmer");
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const title = useMemo(() => (tab === "login" ? "Welcome Back" : "Create Account"), [tab]);
+  const title = useMemo(() => {
+    if (tab === "login") return "Welcome Back";
+    if (tab === "phoneLogin") return "Phone Login";
+    return "Create Account";
+  }, [tab]);
+
+  async function handleSendOtp() {
+    setError(null);
+    try {
+      await sendOtp(phone);
+      setOtpSent(true);
+    } catch {
+      setError("Failed to send OTP. Please try again.");
+    }
+  }
 
   async function handleSubmit(evt: SyntheticEvent) {
     evt.preventDefault();
     setError(null);
     try {
       if (tab === "login") await login(email, password);
+      else if (tab === "phoneLogin") await loginWithOtp(phone, otp);
       else await register({ email, password, name, role, farmName, location });
       navigate("/", { replace: true });
     } catch {
@@ -100,7 +118,8 @@ export function LoginPage() {
             "& .Mui-selected": { color: "#009c54 !important" }
           }}
         >
-          <Tab value="login" label="Login" />
+          <Tab value="login" label="Email" />
+          <Tab value="phoneLogin" label="Phone" />
           <Tab value="register" label="Sign Up" />
         </Tabs>
 
@@ -108,7 +127,7 @@ export function LoginPage() {
           {title}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-          {tab === "login" ? "Sign in to your irrigation dashboard" : "Join the smart farming community"}
+          {tab === "login" ? "Sign in to your irrigation dashboard" : tab === "phoneLogin" ? "Sign in via SMS OTP" : "Join the smart farming community"}
         </Typography>
 
         {error && (
@@ -117,9 +136,33 @@ export function LoginPage() {
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={tab === "phoneLogin" && !otpSent ? (e) => { e.preventDefault(); handleSendOtp(); } : handleSubmit}>
           <Stack spacing={2.5}>
-            {tab === "register" && (
+            {tab === "phoneLogin" ? (
+              <>
+                <TextField
+                  fullWidth
+                  label="Phone Number"
+                  placeholder="+1234567890"
+                  required
+                  value={phone}
+                  onChange={(evt) => setPhone(evt.target.value)}
+                  disabled={otpSent}
+                />
+                {otpSent && (
+                  <TextField
+                    fullWidth
+                    label="6-Digit OTP"
+                    placeholder="123456"
+                    required
+                    value={otp}
+                    onChange={(evt) => setOtp(evt.target.value)}
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                {tab === "register" && (
               <TextField
                 fullWidth
                 label="Full Name"
@@ -183,6 +226,8 @@ export function LoginPage() {
                 />
               </>
             )}
+            </>
+            )}
 
             <Button 
               type="submit" 
@@ -198,7 +243,7 @@ export function LoginPage() {
                 "&:hover": { bgcolor: "#007a41" }
               }}
             >
-              {tab === "login" ? "Sign In" : "Create Account"}
+              {tab === "login" ? "Sign In" : tab === "phoneLogin" ? (otpSent ? "Verify & Login" : "Send OTP") : "Create Account"}
             </Button>
             
             {tab === "login" && (
