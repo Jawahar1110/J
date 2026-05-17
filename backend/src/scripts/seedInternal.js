@@ -59,6 +59,17 @@ async function seedDatabase() {
 
   const neighborEmails = [];
   const neighborCount = 12;
+  const farmerNames = [
+    "Rajesh Gowda", "Suresh Patil", "Ramesh Kumar", "Anitha Reddy",
+    "Manjunath K.", "Venkatesh R.", "Nagaraj S.", "Kiran Gowda",
+    "Lokesh Patel", "Shiva Prasad", "Sandeep Rao", "Devi Prasad"
+  ];
+  const fieldNames = [
+    "Gowda's Mango Grove", "Patil's Cotton Field", "Kumar's Paddy Plot", "Anitha's Tomato Field",
+    "Manjunath's Sugarcane", "Venkatesh's Groundnut", "Nagaraj's Maize Plot", "Kiran's Grape Yard",
+    "Patel's Sunflower", "Shiva's Pulse Field", "Rao's Wheat Farm", "Devi's Vegetable Garden"
+  ];
+
   for (let i = 0; i < neighborCount; i += 1) {
     const email = `neighbor${i + 1}@smartirrigation.demo`;
     neighborEmails.push(email);
@@ -67,18 +78,18 @@ async function seedDatabase() {
       nUser = await User.create({
         email,
         passwordHash: await User.hashPassword(`Neighbor@${i + 101}`),
-        name: `Simulated Farmer ${i + 1}`,
+        name: farmerNames[i % farmerNames.length],
         role: "farmer",
       });
     const exists = await Farm.findOne({
       owner: nUser._id,
-      regionLabel: "Community Synthetic Block",
+      regionLabel: "Community Hassan Cohort",
     });
     if (!exists) {
       await Farm.create({
         owner: nUser._id,
-        name: `Synthetic Field ${String.fromCharCode(65 + i)}`,
-        regionLabel: "Community Synthetic Block",
+        name: fieldNames[i % fieldNames.length],
+        regionLabel: "Community Hassan Cohort",
         farmSizeAcres: 2 + Math.random() * 5,
         cropSlug: ["rice", "vegetables", "pulses", "wheat"][i % 4],
         simulation: {

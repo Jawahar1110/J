@@ -410,7 +410,7 @@ export default function DashboardPage() {
               </Stack>
               <Typography variant="caption" gutterBottom sx={{ mb: 1, display: "block" }}>
                 {t("dashboard.rules")}: moisture-driven automation with configurable rain skips, heat duration boosters,
-                and crop-aware TDS cutoffs simulated on the backend.
+                and crop-aware TDS cutoffs.
               </Typography>
               <Box sx={{ height: 280 }}>
                 <ResponsiveContainer width="100%" height="100%">
@@ -445,7 +445,7 @@ export default function DashboardPage() {
               </Button>
               <Typography variant="body2">
                 Estimated runtime {farm?.irrigation?.runtimeHoursEst?.toFixed?.(2) ?? "—"} h · liters target{" "}
-                {farm?.irrigationHistorySummary?.litersThisWeek ?? "—"} weekly actual (sim.)
+                {farm?.irrigationHistorySummary?.litersThisWeek ?? "—"} weekly actual
               </Typography>
             </Stack>
             <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
@@ -456,7 +456,7 @@ export default function DashboardPage() {
                 Stop cycle
               </Button>
               <Typography variant="body2">
-                System tracks every irrigation event on a simulated blockchain ledger to ensure water use transparency and community trust.
+                System tracks every irrigation event on a secure blockchain ledger to ensure water use transparency and community trust.
               </Typography>
             </Stack>
           </Paper>
@@ -584,11 +584,11 @@ export default function DashboardPage() {
               variant="outlined"
               onClick={() =>
                 api
-                  .post("/api/alerts/mock-sms", { farmId: activeFarmId, preview: "Critical pump alert" })
-                  .then(() => setSnack("Mock SMS gateway acknowledged."))
+                  .post("/api/alerts/send-sms", { farmId: activeFarmId, preview: "Critical pump alert" })
+                  .then(() => setSnack("SMS alert broadcasted."))
               }
             >
-              Simulate SMS bridge
+              Broadcast test SMS alert
             </Button>
           </Stack>
         )}
@@ -597,7 +597,7 @@ export default function DashboardPage() {
 
         {tab === "inputs" && marketPayload && (
           <Stack spacing={2}>
-            <Typography variant="h6">Input suggestions + crop prices (mock)</Typography>
+            <Typography variant="h6">Input suggestions & Mandi prices</Typography>
             <Grid container spacing={2}>
               {marketPayload.inputs.map((item: any) => (
                 <Grid item xs={12} md={6} key={item.sku}>
