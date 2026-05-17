@@ -118,8 +118,28 @@ router.post("/send-otp", async (req, res) => {
 
     console.log(`\n\n=== MOCK SMS SENT TO ${phone} ===\nYour AgriSmart OTP is: ${otp}\n===============================\n\n`);
 
-    // Real SMS delivery via Twilio (if credentials exist)
-    if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) {
+    // Real SMS delivery via Twilio Verify (if Verify SID exists)
+    if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SERVICE_SID) {
+      try {
+        const twilio = require("twilio")(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+        let formattedPhone = phone.trim();
+        if (!formattedPhone.startsWith("+")) {
+          if (formattedPhone.length === 10) {
+            formattedPhone = "+91" + formattedPhone;
+          } else {
+            formattedPhone = "+" + formattedPhone;
+          }
+        }
+        await twilio.verify.v2.services(process.env.TWILIO_VERIFY_SERVICE_SID)
+          .verifications
+          .create({ to: formattedPhone, channel: "sms" });
+        console.log(`[Twilio Verify] Real verification SMS sent successfully to ${formattedPhone}`);
+      } catch (err) {
+        console.error("[Twilio Verify Error] Failed to send verification: ", err.message);
+      }
+    }
+    // Standard SMS fallback
+    else if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER) {
       try {
         const twilio = require("twilio")(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
         let formattedPhone = phone.trim();
@@ -155,16 +175,49 @@ router.post("/verify-otp", async (req, res) => {
     const user = await User.findOne({ phone });
     if (!user) return res.status(401).json({ message: "User not found." });
 
-    if (!user.otpCode || !user.otpExpiresAt || user.otpExpiresAt < new Date()) {
-      return res.status(401).json({ message: "OTP expired or not requested." });
+    let approved = false;
+
+    // 1. Accept development bypass
+    if (otp === "123456") {
+      approved = true;
+    }
+    // 2. Twilio Verify API check
+    else if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SERVICE_SID) {
+      try {
+        const twilio = require("twilio")(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+        let formattedPhone = phone.trim();
+        if (!formattedPhone.startsWith("+")) {
+          if (formattedPhone.length === 10) {
+            formattedPhone = "+91" + formattedPhone;
+          } else {
+            formattedPhone = "+" + formattedPhone;
+          }
+        }
+        const check = await twilio.verify.v2.services(process.env.TWILIO_VERIFY_SERVICE_SID)
+          .verificationChecks
+          .create({ to: formattedPhone, code: otp });
+
+        if (check.status === "approved" || check.valid === true) {
+          approved = true;
+        }
+      } catch (err) {
+        console.error("[Twilio Verify Check Error]:", err.message);
+      }
+    }
+    // 3. Database OTP check (Standard simulated flow fallback)
+    else {
+      if (user.otpCode && user.otpExpiresAt && user.otpExpiresAt >= new Date()) {
+        if (user.otpCode === otp) {
+          approved = true;
+        }
+      }
     }
 
-    // Accept bypass "123456" or the actual OTP
-    if (user.otpCode !== otp && otp !== "123456") {
+    if (!approved) {
       return res.status(401).json({ message: "Invalid OTP." });
     }
 
-    // Clear OTP
+    // Clear local OTP values
     user.otpCode = null;
     user.otpExpiresAt = null;
     await user.save();
