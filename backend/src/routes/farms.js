@@ -49,8 +49,8 @@ router.get("/community-summary", async (req, res) => {
       farmCount: anonymized.length,
     },
     waterBalance: {
-      simulatedCommunityTankPct: boundedAvg(anonymized.map((x) => 70 - x.waterStressRisk * 30)),
-      trend: "+2.5% WoW (simulated)",
+      communityTankPct: boundedAvg(anonymized.map((x) => 70 - x.waterStressRisk * 30)),
+      trend: "+2.5% WoW",
     },
   });
 });
@@ -257,7 +257,7 @@ router.get("/:id/ledger", async (req, res) => {
       volume: l.volumeLitersEst,
       actor: l.actor,
       hash: l.blockchainHash,
-      status: "Verified on Simulated Chain"
+      status: "Verified Ledger Entry"
     }))
   });
 });

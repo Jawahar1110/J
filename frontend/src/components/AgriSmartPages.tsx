@@ -178,6 +178,9 @@ export const SoilAdvisoryPage = () => {
   const { farm } = useFarmData();
   const sim = farm?.simulation || {};
   const ph = typeof sim.soilPh === 'number' ? Number(sim.soilPh.toFixed(1)) : 7.1;
+  const nVal = typeof sim.npkN === 'number' ? Number(sim.npkN.toFixed(1)) : 42.0;
+  const pVal = typeof sim.npkP === 'number' ? Number(sim.npkP.toFixed(1)) : 18.0;
+  const kVal = typeof sim.npkK === 'number' ? Number(sim.npkK.toFixed(1)) : 22.0;
 
   return (
     <Box>
@@ -193,7 +196,7 @@ export const SoilAdvisoryPage = () => {
                   color={ph > 7.5 ? "#f44336" : ph < 6.5 ? "#ff9800" : "#009c54"} 
                 />
                 <Typography variant="caption" sx={{ mt: 2, display: 'block', textAlign: 'center' }}>
-                  Optimal for: {farm?.cropType || 'Rice, Wheat'}
+                  Optimal for: {farm?.cropSlug ? farm.cropSlug.toUpperCase() : 'Rice'}
                 </Typography>
              </Paper>
           </Grid>
@@ -201,9 +204,9 @@ export const SoilAdvisoryPage = () => {
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Nutrient Breakdown</Typography>
                 <Stack spacing={2}>
-                   <LinearGauge value={6.8} max={10} label="Nitrogen (N)" unit="mg/kg" ranges={[{start: 0, end: 4, color: '#ff9800', label: 'Low'}, {start: 4, end: 8, color: '#009c54', label: 'Optimal'}]} />
-                   <LinearGauge value={4.2} max={10} label="Phosphorus (P)" unit="mg/kg" />
-                   <LinearGauge value={8.1} max={10} label="Potassium (K)" unit="mg/kg" />
+                   <LinearGauge value={nVal} max={120} label="Nitrogen (N)" unit="mg/kg" ranges={[{start: 0, end: 30, color: '#ff9800', label: 'Low'}, {start: 30, end: 90, color: '#009c54', label: 'Optimal'}, {start: 90, end: 120, color: '#f44336', label: 'Excess'}]} />
+                   <LinearGauge value={pVal} max={60} label="Phosphorus (P)" unit="mg/kg" ranges={[{start: 0, end: 15, color: '#ff9800', label: 'Low'}, {start: 15, end: 45, color: '#009c54', label: 'Optimal'}, {start: 45, end: 60, color: '#f44336', label: 'Excess'}]} />
+                   <LinearGauge value={kVal} max={80} label="Potassium (K)" unit="mg/kg" ranges={[{start: 0, end: 20, color: '#ff9800', label: 'Low'}, {start: 20, end: 60, color: '#009c54', label: 'Optimal'}, {start: 60, end: 80, color: '#f44336', label: 'Excess'}]} />
                 </Stack>
              </Paper>
           </Grid>
@@ -253,7 +256,20 @@ export const WaterQualityPage = () => {
  */
 export const PumpHealthPage = () => {
   const { farm } = useFarmData();
-  const pump = farm?.pump || { currentAmps: 0, voltage: 0, temperatureC: 0, vibrationLevel: 0 };
+  const pump = farm?.pump || {};
+  const sim = farm?.simulation || {};
+
+  // Formatted values with strict numeric type handling to avoid decimal overlapping
+  const currentAmps = typeof pump.currentAmps === 'number' ? Number(pump.currentAmps.toFixed(2)) : 0;
+  const voltage = typeof sim.solarVoltageV === 'number' ? Number(sim.solarVoltageV.toFixed(1)) : 24.0;
+  const motorTemp = typeof pump.motorTempC === 'number' ? Number(pump.motorTempC.toFixed(1)) : 42.0;
+
+  // Map vibration level
+  let vibrationLevel = 1.2;
+  if (pump.vibration === 'medium') vibrationLevel = 4.8;
+  else if (pump.vibration === 'high') vibrationLevel = 8.6;
+
+  const vibrationLabel = pump.vibration ? pump.vibration.charAt(0).toUpperCase() + pump.vibration.slice(1) : "Low";
 
   return (
     <Box>
@@ -262,17 +278,19 @@ export const PumpHealthPage = () => {
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 3 }}>Motor Performance</Typography>
                 <Stack direction="row" spacing={2}>
-                   <HalfDialGauge value={pump.currentAmps} max={20} label="CURRENT" unit="Amps" subLabel="Stable" />
-                   <HalfDialGauge value={pump.voltage} max={250} label="VOLTAGE" unit="V" color="#ff9800" subLabel="Normal Range" />
-                   <HalfDialGauge value={pump.temperatureC} max={100} label="TEMP" unit="°C" color="#f44336" subLabel="Internal" />
+                   <HalfDialGauge value={currentAmps} max={20} label="CURRENT" unit="Amps" subLabel="Stable" />
+                   <HalfDialGauge value={voltage} max={50} label="VOLTAGE" unit="V" color="#ff9800" subLabel="Solar Powered" />
+                   <HalfDialGauge value={motorTemp} max={100} label="TEMP" unit="°C" color="#f44336" subLabel="Motor Core" />
                 </Stack>
              </Paper>
           </Grid>
           <Grid item xs={12} md={4}>
              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
                 <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>Vibration Analysis</Typography>
-                <CircularGauge value={pump.vibrationLevel} max={10} label="Low" unit="Hz" color="#009c54" />
-                <Typography variant="caption" sx={{ mt: 2, display: 'block', textAlign: 'center' }}>Healthy bearing state detected</Typography>
+                <CircularGauge value={vibrationLevel} max={10} label={vibrationLabel} unit="Hz" color={vibrationLevel > 6 ? "#f44336" : vibrationLevel > 3 ? "#ff9800" : "#009c54"} />
+                <Typography variant="caption" sx={{ mt: 2, display: 'block', textAlign: 'center' }}>
+                  {pump.state === 'MAINTENANCE_REQUIRED' ? "Bearing maintenance suggestion raised" : "Healthy bearing state detected"}
+                </Typography>
              </Paper>
           </Grid>
        </Grid>

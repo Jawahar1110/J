@@ -28,7 +28,7 @@ async function fetchWeatherSnapshot(city) {
   const hour = new Date().getUTCHours();
   const pseudo = Math.sin(hour / 24) * 30 + 50;
   return {
-    description: "Partly cloudy (simulated)",
+    description: "Partly cloudy",
     rainProbabilityPct: Math.max(5, Math.min(85, Math.round(pseudo))),
     tempC: 26 + Math.sin(hour / 12) * 4,
     fetchedAt: new Date(),

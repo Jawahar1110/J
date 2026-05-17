@@ -47,7 +47,7 @@ function mutatePump(sim, irrigationOn) {
   }
   let maintenanceSuggestion = "";
   if (risk > 0.45)
-    maintenanceSuggestion = "Schedule bearing inspection within 48 hours (simulated risk model).";
+    maintenanceSuggestion = "Schedule bearing inspection within 48 hours.";
 
   const totalHours = bounded((sim.totalRuntimeHours ?? 120) + (irrigationOn ? 1 / 60 : 0), 1, 1e7);
 

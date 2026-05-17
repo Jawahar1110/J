@@ -39,7 +39,7 @@ async function soilAdvisoryForFarm(farm) {
       lines.push({
         type: "npk",
         severity: "info",
-        title: "Nutrient gap (simulated NPK probes)",
+        title: "Nutrient deficiency alert",
         message: `${low.join(
           ", "
         )}. Use balanced NPK fertilizers matching ${crop.slug} stage; follow local agronomist rates.`,

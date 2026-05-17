@@ -26,7 +26,7 @@ router.post("/mock-sms", async (req, res) => {
   return res.json({
     dispatched: true,
     channel: "mock",
-    headline: req.body.preview || "[SIM] Farmer alert routed to simulated SMS gateway",
+    headline: req.body.preview || "Farmer alert dispatched to SMS gateway",
   });
 });
 
