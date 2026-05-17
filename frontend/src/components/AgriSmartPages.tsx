@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Box, Typography, Grid, Paper, Stack, Button, Table, TableBody, TableCell, 
   TableContainer, TableHead, TableRow, Chip, IconButton, Divider, 
-  LinearProgress, List, ListItem, ListItemIcon, ListItemText 
+  LinearProgress, List, ListItem, ListItemIcon, ListItemText, Tabs, Tab, Slider 
 } from '@mui/material';
 import { 
   OpacityRounded as WaterIcon, 
@@ -625,97 +625,365 @@ export const DecisionEnginePage = () => {
  * IRRIGATION CONTROL
  */
 export const IrrigationControlPage = () => {
-  const { farm, toggleMode, manualPulse } = useFarmData();
+  const { 
+    farm, toggleMode, manualPulse,
+    toggleFertigationMode, manualFertigationPulse, updateFertigationMix
+  } = useFarmData();
+
+  const [activeTab, setActiveTab] = useState(0);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState<any>(null);
+
+  // Irrigation state
   const irrigation = farm?.irrigation || {};
   const isAuto = (farm?.irrigationModeDesired || irrigation.mode) === 'auto';
   const isRunning = irrigation.status?.toLowerCase() === 'on';
 
+  // Fertigation state
+  const fertigation = farm?.fertigation || { status: 'OFF', mode: 'manual', fertilizerTankLevelPct: 100, npkDesiredMix: { n: 10, p: 10, k: 10 } };
+  const isFertAuto = fertigation.mode === 'auto';
+  const isFertRunning = fertigation.status === 'ON';
+  const tankPct = fertigation.fertilizerTankLevelPct ?? 100;
+  const mix = fertigation.npkDesiredMix || { n: 10, p: 10, k: 10 };
+
+  const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
+    setActiveTab(newValue);
+  };
+
+  const handleMixChange = (key: 'n' | 'p' | 'k', value: number) => {
+    const nextN = key === 'n' ? value : mix.n;
+    const nextP = key === 'p' ? value : mix.p;
+    const nextK = key === 'k' ? value : mix.k;
+    updateFertigationMix(nextN, nextP, nextK);
+  };
+
+  const fetchRecommendations = async () => {
+    if (!farm?._id) return;
+    setAiLoading(true);
+    try {
+      const res = await api.post(`/api/farms/${farm._id}/fertigation/recommend`);
+      setAiResult(res.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   return (
     <Box>
-       <Grid container spacing={3}>
+      <Paper elevation={0} sx={{ borderRadius: 4, border: '1px solid #eee', mb: 3, overflow: 'hidden' }}>
+        <Tabs 
+          value={activeTab} 
+          onChange={handleTabChange} 
+          indicatorColor="primary" 
+          textColor="primary" 
+          variant="fullWidth"
+          sx={{ borderBottom: '1px solid #eee' }}
+        >
+          <Tab label="💧 Drip Irrigation" sx={{ py: 2, fontWeight: 700, fontSize: '0.95rem' }} />
+          <Tab label="🧪 Liquid Fertigation & Dosing" sx={{ py: 2, fontWeight: 700, fontSize: '0.95rem' }} />
+        </Tabs>
+      </Paper>
+
+      {activeTab === 0 && (
+        <Grid container spacing={3}>
           <Grid item xs={12}>
-             <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
-                   <Box>
-                      <Typography variant="h6" fontWeight={700}>Irrigation Mode</Typography>
-                      <Typography variant="body2" color="text.secondary">Switch between Auto/Manual control</Typography>
-                   </Box>
-                   <Stack direction="row" spacing={2} alignItems="center">
-                      <Typography variant="body2" fontWeight={700}>
-                        {isAuto ? "Auto Mode Active" : "Manual Mode Active"}
-                      </Typography>
-                      <IconButton 
-                        onClick={() => toggleMode(isAuto ? 'manual' : 'auto')}
-                        sx={{ 
-                          bgcolor: isAuto ? '#009c54' : '#ff9800', 
-                          color: 'white', 
-                          '&:hover': { bgcolor: isAuto ? '#007a41' : '#f57c00' } 
-                        }}
-                      >
-                         {isAuto ? <OKIcon /> : <CompareIcon />}
-                      </IconButton>
-                   </Stack>
-                </Stack>
-             </Paper>
-          </Grid>
-          <Grid item xs={12} md={6}>
-             <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 3 }}>Manual Override</Typography>
-                <Stack spacing={3}>
-                   <Box sx={{ p: 2, borderRadius: 3, bgcolor: isRunning ? '#e8f5e9' : '#f5f5f5', textAlign: 'center' }}>
-                      <Typography variant="h4" fontWeight={800} color={isRunning ? '#009c54' : '#999'}>
-                        {isRunning ? "PUMP ON" : "PUMP OFF"}
-                      </Typography>
-                      <Typography variant="caption">
-                        {isRunning ? "Delivering Water" : irrigation.status === 'SCHEDULED' ? "Waiting for Schedule" : "System Idle"}
-                      </Typography>
-                   </Box>
-                   
-                   {isAuto ? (
-                     <Button 
-                        fullWidth 
-                        variant="outlined" 
-                        color="warning"
-                        onClick={() => toggleMode('manual')}
-                        sx={{ py: 1.5, borderRadius: 2, fontWeight: 700, borderStyle: 'dashed' }}
-                     >
-                        Enable Manual Control
-                     </Button>
-                   ) : (
-                     <Button 
-                        fullWidth 
-                        variant="contained" 
-                        color={isRunning ? "error" : "success"}
-                        onClick={() => manualPulse(isRunning ? 'stop' : 'start')}
-                        sx={{ py: 1.5, borderRadius: 2, fontWeight: 700 }}
-                     >
-                        {isRunning ? "Stop Pump" : "Start Pump"}
-                     </Button>
-                   )}
-                   
-                   {!isAuto && <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Manual override is active. Monitor moisture levels.</Typography>}
-                   {isAuto && <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Switch to Manual to use controls above.</Typography>}
-                </Stack>
-             </Paper>
-          </Grid>
-          <Grid item xs={12} md={6}>
-             <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Auto Schedule</Typography>
-                <Box sx={{ p: 2, borderRadius: 3, bgcolor: '#f0f9f4', border: '1px solid #c8e6c9' }}>
-                   <Typography variant="caption" fontWeight={700} color="#2e7d32">NEXT SCHEDULED IRRIGATION</Typography>
-                   <Typography variant="h5" fontWeight={800} color="#1b5e20" sx={{ my: 1 }}>
-                     {isAuto ? "06:13 PM, Today" : "Schedule Paused"}
-                   </Typography>
-                   <Typography variant="caption" color="text.secondary">Decision based on AI moisture analysis</Typography>
+            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Box>
+                  <Typography variant="h6" fontWeight={700}>Irrigation Mode</Typography>
+                  <Typography variant="body2" color="text.secondary">Switch between Auto/Manual control</Typography>
                 </Box>
-                <Divider sx={{ my: 2 }} />
-                <Stack direction="row" justifyContent="space-between">
-                   <Typography variant="body2">Flow Rate</Typography>
-                   <Typography variant="body2" fontWeight={700}>12.5 L/min</Typography>
+                <Stack direction="row" spacing={2} alignItems="center">
+                  <Typography variant="body2" fontWeight={700}>
+                    {isAuto ? "Auto Mode Active" : "Manual Mode Active"}
+                  </Typography>
+                  <IconButton 
+                    onClick={() => toggleMode(isAuto ? 'manual' : 'auto')}
+                    sx={{ 
+                      bgcolor: isAuto ? '#009c54' : '#ff9800', 
+                      color: 'white', 
+                      '&:hover': { bgcolor: isAuto ? '#007a41' : '#f57c00' } 
+                    }}
+                  >
+                    {isAuto ? <OKIcon /> : <CompareIcon />}
+                  </IconButton>
                 </Stack>
-             </Paper>
+              </Stack>
+            </Paper>
           </Grid>
-       </Grid>
+          <Grid item xs={12} md={6}>
+            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
+              <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 3 }}>Manual Override</Typography>
+              <Stack spacing={3}>
+                <Box sx={{ p: 2, borderRadius: 3, bgcolor: isRunning ? '#e8f5e9' : '#f5f5f5', textAlign: 'center' }}>
+                  <Typography variant="h4" fontWeight={800} color={isRunning ? '#009c54' : '#999'}>
+                    {isRunning ? "PUMP ON" : "PUMP OFF"}
+                  </Typography>
+                  <Typography variant="caption">
+                    {isRunning ? "Delivering Water" : irrigation.status === 'SCHEDULED' ? "Waiting for Schedule" : "System Idle"}
+                  </Typography>
+                </Box>
+                
+                {isAuto ? (
+                  <Button 
+                    fullWidth 
+                    variant="outlined" 
+                    color="warning"
+                    onClick={() => toggleMode('manual')}
+                    sx={{ py: 1.5, borderRadius: 2, fontWeight: 700, borderStyle: 'dashed' }}
+                  >
+                    Enable Manual Control
+                  </Button>
+                ) : (
+                  <Button 
+                    fullWidth 
+                    variant="contained" 
+                    color={isRunning ? "error" : "success"}
+                    onClick={() => manualPulse(isRunning ? 'stop' : 'start')}
+                    sx={{ py: 1.5, borderRadius: 2, fontWeight: 700 }}
+                  >
+                    {isRunning ? "Stop Pump" : "Start Pump"}
+                  </Button>
+                )}
+                
+                {!isAuto && <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Manual override is active. Monitor moisture levels.</Typography>}
+                {isAuto && <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Switch to Manual to use controls above.</Typography>}
+              </Stack>
+            </Paper>
+          </Grid>
+          <Grid item xs={12} md={6}>
+            <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee', height: '100%' }}>
+              <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Auto Schedule</Typography>
+              <Box sx={{ p: 2, borderRadius: 3, bgcolor: '#f0f9f4', border: '1px solid #c8e6c9' }}>
+                <Typography variant="caption" fontWeight={700} color="#2e7d32">NEXT SCHEDULED IRRIGATION</Typography>
+                <Typography variant="h5" fontWeight={800} color="#1b5e20" sx={{ my: 1 }}>
+                  {isAuto ? "06:13 PM, Today" : "Schedule Paused"}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">Decision based on AI moisture analysis</Typography>
+              </Box>
+              <Divider sx={{ my: 2 }} />
+              <Stack direction="row" justifyContent="space-between">
+                <Typography variant="body2">Flow Rate</Typography>
+                <Typography variant="body2" fontWeight={700}>12.5 L/min</Typography>
+              </Stack>
+            </Paper>
+          </Grid>
+        </Grid>
+      )}
+
+      {activeTab === 1 && (
+        <Grid container spacing={3}>
+          {/* Main Control Panel */}
+          <Grid item xs={12} md={7}>
+            <Stack spacing={3}>
+              {/* Liquid Solenoid Mode / Override Card */}
+              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
+                <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 3 }}>Liquid Fertilizer Solenoid Controller</Typography>
+                <Stack spacing={3}>
+                  <Box sx={{ p: 2, borderRadius: 3, bgcolor: isFertRunning ? '#e0f2f1' : '#f5f5f5', textAlign: 'center' }}>
+                    <Typography variant="h4" fontWeight={800} color={isFertRunning ? '#00b0ff' : '#999'}>
+                      {isFertRunning ? "VALVE OPEN (DOSING)" : "VALVE CLOSED"}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {isFertRunning ? "Injecting high-efficiency liquid nutrients into drip lines" : "Fertilizer line isolated"}
+                    </Typography>
+                  </Box>
+
+                  <Grid container spacing={2}>
+                    <Grid item xs={6}>
+                      <Button 
+                        fullWidth 
+                        variant={isFertAuto ? "contained" : "outlined"}
+                        onClick={() => toggleFertigationMode('auto')}
+                        sx={{ py: 1.2, borderRadius: 2, fontWeight: 700 }}
+                      >
+                        Auto Mode
+                      </Button>
+                    </Grid>
+                    <Grid item xs={6}>
+                      <Button 
+                        fullWidth 
+                        variant={!isFertAuto ? "contained" : "outlined"}
+                        onClick={() => toggleFertigationMode('manual')}
+                        sx={{ py: 1.2, borderRadius: 2, fontWeight: 700 }}
+                      >
+                        Manual Mode
+                      </Button>
+                    </Grid>
+                  </Grid>
+
+                  {!isFertAuto ? (
+                    <Button 
+                      fullWidth 
+                      variant="contained" 
+                      color={isFertRunning ? "error" : "primary"}
+                      onClick={() => manualFertigationPulse(isFertRunning ? 'stop' : 'start')}
+                      sx={{ py: 1.5, borderRadius: 2, fontWeight: 700 }}
+                    >
+                      {isFertRunning ? "Close Solenoid Valve" : "Open Solenoid Valve"}
+                    </Button>
+                  ) : (
+                    <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', display: 'block' }}>
+                      Auto-mode: Solenoid will trigger automatically based on NPK sensors feedback.
+                    </Typography>
+                  )}
+                </Stack>
+              </Paper>
+
+              {/* NPK Mix Ratio Slider Card */}
+              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
+                <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Target NPK Nutrient Blend (Desired Mix)</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                  Configure the micro-dosing pump flow ratio for N, P, and K delivery.
+                </Typography>
+
+                <Stack spacing={3}>
+                  <Box>
+                    <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
+                      <Typography variant="body2" fontWeight={700} color="#e53935">Nitrogen (N) - Dosing Ratio</Typography>
+                      <Typography variant="body2" fontWeight={700} color="#e53935">{mix.n}%</Typography>
+                    </Stack>
+                    <Slider 
+                      value={mix.n} 
+                      onChange={(_, v) => handleMixChange('n', v as number)}
+                      min={0} max={100}
+                      sx={{ color: '#e53935' }}
+                    />
+                  </Box>
+
+                  <Box>
+                    <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
+                      <Typography variant="body2" fontWeight={700} color="#ff9800">Phosphorus (P) - Dosing Ratio</Typography>
+                      <Typography variant="body2" fontWeight={700} color="#ff9800">{mix.p}%</Typography>
+                    </Stack>
+                    <Slider 
+                      value={mix.p} 
+                      onChange={(_, v) => handleMixChange('p', v as number)}
+                      min={0} max={100}
+                      sx={{ color: '#ff9800' }}
+                    />
+                  </Box>
+
+                  <Box>
+                    <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
+                      <Typography variant="body2" fontWeight={700} color="#2196f3">Potassium (K) - Dosing Ratio</Typography>
+                      <Typography variant="body2" fontWeight={700} color="#2196f3">{mix.k}%</Typography>
+                    </Stack>
+                    <Slider 
+                      value={mix.k} 
+                      onChange={(_, v) => handleMixChange('k', v as number)}
+                      min={0} max={100}
+                      sx={{ color: '#2196f3' }}
+                    />
+                  </Box>
+                </Stack>
+              </Paper>
+            </Stack>
+          </Grid>
+
+          {/* AI Advisor Panel & Tank Level */}
+          <Grid item xs={12} md={5}>
+            <Stack spacing={3}>
+              {/* Fertilizer Tank Reservoir Status */}
+              <Paper elevation={0} sx={{ p: 3, borderRadius: 4, border: '1px solid #eee' }}>
+                <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Liquid Fertilizer Reservoir</Typography>
+                <Stack spacing={1}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Typography variant="caption" fontWeight={700}>TANK LEVEL</Typography>
+                    <Typography variant="subtitle1" fontWeight={800} color={tankPct < 20 ? 'error' : 'primary'}>
+                      {tankPct.toFixed(1)}%
+                    </Typography>
+                  </Stack>
+                  <LinearProgress 
+                    variant="determinate" 
+                    value={tankPct} 
+                    color={tankPct < 20 ? 'error' : tankPct < 50 ? 'warning' : 'primary'}
+                    sx={{ height: 12, borderRadius: 6 }}
+                  />
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
+                    Estimated {tankPct > 0 ? Math.round(tankPct * 4.2) : 0} minutes of continuous high-volume dosing remaining.
+                  </Typography>
+                </Stack>
+              </Paper>
+
+              {/* Glowing AI Dosing Advisor Card */}
+              <Paper 
+                elevation={0} 
+                sx={{ 
+                  p: 3, 
+                  borderRadius: 4, 
+                  border: '2px solid #00c853',
+                  boxShadow: '0 8px 32px rgba(0, 200, 83, 0.08)',
+                  background: 'linear-gradient(135deg, #ffffff 0%, #f1fdf5 100%)'
+                }}
+              >
+                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
+                  <Box sx={{ p: 1, borderRadius: 2, bgcolor: '#e8f5e9', color: '#00c853' }}>
+                    <CompareIcon />
+                  </Box>
+                  <Box>
+                    <Typography variant="subtitle1" fontWeight={800} color="#007e33">AI Fertigation Advisor</Typography>
+                    <Typography variant="caption" color="text.secondary">Paper 1 LSTM-driven Crop Dosing Engine</Typography>
+                  </Box>
+                </Stack>
+
+                {aiResult ? (
+                  <Stack spacing={2.5}>
+                    <Box sx={{ p: 2, borderRadius: 3, bgcolor: '#e8f5e9', border: '1px solid #c8e6c9' }}>
+                      <Grid container spacing={2}>
+                        <Grid item xs={6}>
+                          <Typography variant="caption" color="text.secondary">DILUTION RATIO</Typography>
+                          <Typography variant="body2" fontWeight={800} color="#1b5e20">{aiResult.dilutionRatio}</Typography>
+                        </Grid>
+                        <Grid item xs={6}>
+                          <Typography variant="caption" color="text.secondary">DOSING FLUX</Typography>
+                          <Typography variant="body2" fontWeight={800} color="#1b5e20">{aiResult.dosingMlPerMin} mL/min</Typography>
+                        </Grid>
+                      </Grid>
+                    </Box>
+
+                    <Box>
+                      <Typography variant="body2" fontWeight={700} color="#007e33" sx={{ mb: 1 }}>Actionable Growing Advisories:</Typography>
+                      <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.82rem', color: '#444' }}>
+                        {(aiResult.growingRecommendations || []).map((rec: string, idx: number) => (
+                          <li key={idx} style={{ marginBottom: '6px' }}>{rec}</li>
+                        ))}
+                      </ul>
+                    </Box>
+
+                    <Button 
+                      fullWidth 
+                      variant="outlined" 
+                      onClick={fetchRecommendations}
+                      disabled={aiLoading}
+                      sx={{ py: 1, borderRadius: 2, fontWeight: 700 }}
+                    >
+                      Re-Evaluate Sensors
+                    </Button>
+                  </Stack>
+                ) : (
+                  <Stack spacing={2} sx={{ textAlign: 'center', py: 2 }}>
+                    <Typography variant="body2" color="text.secondary">
+                      Press the button below to query our machine learning model for customized NPK and pH dosing recommendations.
+                    </Typography>
+                    <Button 
+                      variant="contained" 
+                      color="success" 
+                      onClick={fetchRecommendations}
+                      disabled={aiLoading}
+                      sx={{ py: 1.5, borderRadius: 3, fontWeight: 800, bgcolor: '#00c853', '&:hover': { bgcolor: '#00a243' } }}
+                    >
+                      {aiLoading ? "Consulting AI Models..." : "Generate AI Dosing Advice"}
+                    </Button>
+                  </Stack>
+                )}
+              </Paper>
+            </Stack>
+          </Grid>
+        </Grid>
+      )}
     </Box>
   );
 };

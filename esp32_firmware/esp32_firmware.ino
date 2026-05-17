@@ -14,7 +14,11 @@
  * - 5V Single-Channel Relay (Water Pump Controller):
  *   - VCC -> 5V
  *   - GND -> GND
- *   - IN (Control Signal) -> GPIO 23 (Digital Out)
+ * *   - IN (Control Signal) -> GPIO 23 (Digital Out)
+ * - 5V Single-Channel Relay (Liquid Fertilizer Solenoid/Pump):
+ *   - VCC -> 5V
+ *   - GND -> GND
+ *   - IN (Control Signal) -> GPIO 18 (Digital Out)
  */
 
 #include <WiFi.h>
@@ -22,7 +26,7 @@
 #include <ArduinoJson.h>
 
 // ==========================================
-// ⚙️ USER CONFIGURATION - UPDATE THESE VALUE
+// ⚙️ USER CONFIGURATION - UPDATE THESE VALUES
 // ==========================================
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";     // Change to your Wi-Fi name
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"; // Change to your Wi-Fi password
@@ -42,9 +46,10 @@ const unsigned long COMMAND_POLL_INTERVAL_MS = 5000;
 // ==========================================
 // 🔌 PIN CONFIGURATIONS
 // ==========================================
-const int SOIL_MOISTURE_PIN = 34; // GPIO 34 (Analog In)
-const int SOIL_PH_PIN       = 35; // GPIO 35 (Analog In)
-const int PUMP_RELAY_PIN    = 23; // GPIO 23 (Digital Out)
+const int SOIL_MOISTURE_PIN    = 34; // GPIO 34 (Analog In)
+const int SOIL_PH_PIN          = 35; // GPIO 35 (Analog In)
+const int PUMP_RELAY_PIN       = 23; // GPIO 23 (Digital Out for water pump)
+const int FERTILIZER_RELAY_PIN = 18; // GPIO 18 (Digital Out for fertilizer solenoid)
 
 // Calibration Constants (Adjust based on sensor dry/wet readings)
 const int MOISTURE_AIR_VALUE  = 3200; // Value read in dry air (approx 0% moisture)
@@ -60,6 +65,9 @@ void setup() {
   // Initialize output pins
   pinMode(PUMP_RELAY_PIN, OUTPUT);
   digitalWrite(PUMP_RELAY_PIN, LOW); // Start with pump OFF
+  
+  pinMode(FERTILIZER_RELAY_PIN, OUTPUT);
+  digitalWrite(FERTILIZER_RELAY_PIN, LOW); // Start with fertilizer valve closed
 
   Serial.println("\n==================================");
   Serial.println("AgriSmart IoT DevKit V1 Initialized");
@@ -82,7 +90,7 @@ void loop() {
     sendTelemetry();
   }
 
-  // 2. Poll for Pump Commands
+  // 2. Poll for Pump & Solenoid Commands
   if (currentMillis - lastCommandPollTime >= COMMAND_POLL_INTERVAL_MS) {
     lastCommandPollTime = currentMillis;
     pollPumpCommand();
@@ -141,22 +149,26 @@ void sendTelemetry() {
   }
   phRaw /= 10;
 
-  // Convert raw ADC voltage to pH scale (Formula depends on calibration offset)
-  // Assuming 0-3.3V mapped to 0-4095 ADC. Glass electrode neutral pH 7 is usually ~2.5V (offset).
+  // Convert raw ADC voltage to pH scale
   float voltage = (float)phRaw * 3.3 / 4095.0;
-  float soilPh = 3.5 * voltage; // Typical mapping formula. Calibrate using buffer powders.
+  float soilPh = 3.5 * voltage;
   if (soilPh < 0.0) soilPh = 0.0;
   if (soilPh > 14.0) soilPh = 14.0;
 
-  // 3. Simulate supplementary secondary telemetry (Or connect real temperature/TDS probes if available)
+  // 3. Simulate supplementary secondary telemetry (Or read from RS485 NPK modbus sensor)
   float waterTdsPpm = random(580, 680);
   float ambientTempC = random(26, 32);
   float humidityPct = random(55, 68);
   float solarVoltageV = random(21, 26);
   float solarCurrentA = random(2, 5);
+  
+  // Real or simulated NPK inputs
+  float npkN = random(38, 48);
+  float npkP = random(16, 20);
+  float npkK = random(22, 26);
 
   // 4. Construct JSON Package
-  StaticJsonDocument<500> doc;
+  StaticJsonDocument<600> doc;
   doc["farmId"] = FARM_WORKSPACE_ID;
   doc["soilMoisturePct"] = moisturePct;
   doc["soilPh"] = soilPh;
@@ -165,6 +177,9 @@ void sendTelemetry() {
   doc["humidityPct"] = humidityPct;
   doc["solarVoltageV"] = solarVoltageV;
   doc["solarCurrentA"] = solarCurrentA;
+  doc["npkN"] = npkN;
+  doc["npkP"] = npkP;
+  doc["npkK"] = npkK;
 
   String jsonString;
   serializeJson(doc, jsonString);
@@ -209,31 +224,43 @@ void pollPumpCommand() {
   if (httpCode == HTTP_CODE_OK) {
     String response = http.getString();
     
-    StaticJsonDocument<200> doc;
+    StaticJsonDocument<300> doc;
     DeserializationError error = deserializeJson(doc, response);
 
     if (!error) {
-      const char* pumpStatus = doc["pumpStatus"]; // "ON" or "OFF"
-      const char* mode = doc["mode"];             // "manual" or "auto"
+      const char* pumpStatus = doc["pumpStatus"];       // "ON" or "OFF"
+      const char* mode = doc["mode"];                   // "manual" or "auto"
+      const char* fertilizerStatus = doc["fertilizerStatus"]; // "ON" or "OFF"
 
-      Serial.print("Pump query success. Mode: ");
+      Serial.print("Actuator query success. Mode: ");
       Serial.print(mode);
-      Serial.print(" | Target Status: ");
-      Serial.println(pumpStatus);
+      Serial.print(" | Pump Target: ");
+      Serial.print(pumpStatus);
+      Serial.print(" | Solenoid Target: ");
+      Serial.println(fertilizerStatus);
 
-      // Actuate hardware relay
+      // Actuate physical water pump relay
       if (strcmp(pumpStatus, "ON") == 0) {
-        digitalWrite(PUMP_RELAY_PIN, HIGH); // Turn relay ON (closes contacts, runs pump)
-        Serial.println("⚡ PHYSICAL RELAY TOGGLED ON [GPIO 23 = HIGH]");
+        digitalWrite(PUMP_RELAY_PIN, HIGH); // Turn relay ON
+        Serial.println("⚡ PHYSICAL WATER PUMP RELAY TOGGLED ON [GPIO 23 = HIGH]");
       } else {
         digitalWrite(PUMP_RELAY_PIN, LOW);  // Turn relay OFF
-        Serial.println("❄️ PHYSICAL RELAY TOGGLED OFF [GPIO 23 = LOW]");
+        Serial.println("❄️ PHYSICAL WATER PUMP RELAY TOGGLED OFF [GPIO 23 = LOW]");
+      }
+
+      // Actuate physical liquid fertilizer solenoid relay
+      if (fertilizerStatus && strcmp(fertilizerStatus, "ON") == 0) {
+        digitalWrite(FERTILIZER_RELAY_PIN, HIGH); // Open solenoid valve
+        Serial.println("🧪 PHYSICAL SOLENOID VALVE TOGGLED OPEN [GPIO 18 = HIGH]");
+      } else {
+        digitalWrite(FERTILIZER_RELAY_PIN, LOW);  // Close solenoid valve
+        Serial.println("❄️ PHYSICAL SOLENOID VALVE TOGGLED CLOSED [GPIO 18 = LOW]");
       }
     } else {
       Serial.println("Error parsing server command JSON.");
     }
   } else {
-    Serial.print("Error polling pump command. HTTP status: ");
+    Serial.print("Error polling actuators command. HTTP status: ");
     Serial.println(httpCode);
   }
 

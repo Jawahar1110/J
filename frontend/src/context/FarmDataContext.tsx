@@ -18,6 +18,9 @@ interface FarmDataContextType {
   refreshFarm: () => Promise<void>;
   toggleMode: (mode: 'auto' | 'manual') => Promise<void>;
   manualPulse: (action: 'start' | 'stop') => Promise<void>;
+  toggleFertigationMode: (mode: 'auto' | 'manual') => Promise<void>;
+  manualFertigationPulse: (action: 'start' | 'stop') => Promise<void>;
+  updateFertigationMix: (n: number, p: number, k: number) => Promise<void>;
 }
 
 const FarmDataContext = createContext<FarmDataContextType | undefined>(undefined);
@@ -63,6 +66,7 @@ export const FarmDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev,
         simulation: evt.simulation ?? prev.simulation,
         irrigation: evt.irrigation ?? prev.irrigation,
+        fertigation: evt.fertigation ?? prev.fertigation,
         pump: evt.pump ?? prev.pump,
         lastWeather: evt.lastWeather ?? prev.lastWeather,
       };
@@ -97,9 +101,28 @@ export const FarmDataProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     await refreshFarm();
   };
 
+  const toggleFertigationMode = async (mode: 'auto' | 'manual') => {
+    if (!activeFarmId) return;
+    await api.post(`/api/farms/${activeFarmId}/fertigation/mode`, { mode });
+    await refreshFarm();
+  };
+
+  const manualFertigationPulse = async (action: 'start' | 'stop') => {
+    if (!activeFarmId) return;
+    await api.post(`/api/farms/${activeFarmId}/fertigation/pulse`, { action });
+    await refreshFarm();
+  };
+
+  const updateFertigationMix = async (n: number, p: number, k: number) => {
+    if (!activeFarmId) return;
+    await api.post(`/api/farms/${activeFarmId}/fertigation/mix`, { n, p, k });
+    await refreshFarm();
+  };
+
   return (
     <FarmDataContext.Provider value={{ 
-      farm, history, alerts, loading, refreshFarm, toggleMode, manualPulse 
+      farm, history, alerts, loading, refreshFarm, toggleMode, manualPulse,
+      toggleFertigationMode, manualFertigationPulse, updateFertigationMix
     }}>
       {children}
     </FarmDataContext.Provider>

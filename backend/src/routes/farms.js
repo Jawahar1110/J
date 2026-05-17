@@ -262,4 +262,83 @@ router.get("/:id/ledger", async (req, res) => {
   });
 });
 
+router.post("/:id/fertigation/mode", async (req, res) => {
+  const { mode } = req.body;
+  if (!["auto", "manual"].includes(mode)) {
+    return res.status(400).json({ message: "Invalid mode" });
+  }
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  
+  if (!farm.fertigation) farm.fertigation = { status: "OFF", mode: "manual", fertilizerTankLevelPct: 100 };
+  farm.fertigation.mode = mode;
+  await farm.save();
+
+  const io = req.app.get("io");
+  if (io) {
+    io.to(`farm:${farm._id}`).emit("farm:fertigation:mode", { mode });
+  }
+  return res.json({ message: `Mode updated to ${mode}`, fertigation: farm.fertigation });
+});
+
+router.post("/:id/fertigation/pulse", async (req, res) => {
+  const { action } = req.body;
+  if (!["start", "stop"].includes(action)) {
+    return res.status(400).json({ message: "Invalid action" });
+  }
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  
+  if (!farm.fertigation) farm.fertigation = { status: "OFF", mode: "manual", fertilizerTankLevelPct: 100 };
+  farm.fertigation.status = action === "start" ? "ON" : "OFF";
+  if (action === "start") farm.fertigation.lastDosedAt = new Date();
+  await farm.save();
+
+  const io = req.app.get("io");
+  if (io) {
+    io.to(`farm:${farm._id}`).emit("farm:fertigation:status", { status: farm.fertigation.status });
+  }
+  return res.json({ message: `Liquid fertigation pump ${action}ed`, fertigation: farm.fertigation });
+});
+
+router.post("/:id/fertigation/mix", async (req, res) => {
+  const { n, p, k } = req.body;
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+  
+  if (!farm.fertigation) farm.fertigation = { status: "OFF", mode: "manual", fertilizerTankLevelPct: 100 };
+  farm.fertigation.npkDesiredMix = { n: Number(n || 10), p: Number(p || 10), k: Number(k || 10) };
+  await farm.save();
+  return res.json({ message: "Mix ratio updated", fertigation: farm.fertigation });
+});
+
+router.post("/:id/fertigation/recommend", async (req, res) => {
+  const farm = await Farm.findById(req.params.id);
+  if (!farm) return res.status(404).json({ message: "Farm not found" });
+
+  const mlUrl = process.env.ML_SERVICE_URL || "http://127.0.0.1:5050";
+  try {
+    const { data } = await axios.post(
+      `${mlUrl}/recommend-fertilizer`,
+      {
+        soilMoisture: farm.simulation?.soilMoisturePct ?? 40,
+        soilPh: farm.simulation?.soilPh ?? 6.8,
+        npkN: farm.simulation?.npkN ?? 40,
+        npkP: farm.simulation?.npkP ?? 18,
+        npkK: farm.simulation?.npkK ?? 22,
+        tempC: farm.simulation?.ambientTempC ?? 28,
+        humidityPct: farm.simulation?.humidityPct ?? 60,
+        cropSlug: farm.cropSlug || "rice"
+      },
+      { timeout: 5000 }
+    );
+    return res.json(data);
+  } catch (err) {
+    return res.status(502).json({
+      message: "Could not reach AI Fertigation service. Ensure Flask ML service is running.",
+      detail: err.message
+    });
+  }
+});
+
 module.exports = router;

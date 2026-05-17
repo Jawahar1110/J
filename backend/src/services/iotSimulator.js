@@ -77,6 +77,39 @@ function createSimulator(io, getAlertsCallback) {
     const pumpPlain = farm.pump?.toObject ? farm.pump.toObject() : farm.pump || {};
     farm.pump = mutatePump(pumpPlain, !!(irrigationOn || farm.irrigation?.status === "ON"));
 
+    // --- Fertigation Simulation Logic ---
+    if (!farm.fertigation) {
+      farm.fertigation = {
+        status: "OFF",
+        mode: "manual",
+        fertilizerTankLevelPct: 100,
+        npkDesiredMix: { n: 10, p: 10, k: 10 }
+      };
+    }
+
+    if (farm.fertigation.status === "ON") {
+      const tankLevel = farm.fertigation.fertilizerTankLevelPct ?? 100;
+      farm.fertigation.fertilizerTankLevelPct = bounded(tankLevel - 1.2, 0, 100);
+      
+      if (farm.fertigation.fertilizerTankLevelPct <= 0) {
+        farm.fertigation.status = "OFF";
+      }
+
+      // Absorb NPK nutrients into soil
+      const mix = farm.fertigation.npkDesiredMix || { n: 10, p: 10, k: 10 };
+      farm.simulation.npkN = bounded((farm.simulation.npkN || 40) + mix.n * 0.15, 5, 120);
+      farm.simulation.npkP = bounded((farm.simulation.npkP || 18) + mix.p * 0.10, 2, 60);
+      farm.simulation.npkK = bounded((farm.simulation.npkK || 24) + mix.k * 0.12, 2, 80);
+      
+      // Slightly decrease pH under acidic liquid fertilizers
+      farm.simulation.soilPh = bounded((farm.simulation.soilPh || 6.8) - 0.02, 5.0, 7.8);
+    } else {
+      // Natural slow depletion of soil nutrients due to crop absorption
+      farm.simulation.npkN = bounded((farm.simulation.npkN || 40) - 0.05, 5, 120);
+      farm.simulation.npkP = bounded((farm.simulation.npkP || 18) - 0.02, 2, 60);
+      farm.simulation.npkK = bounded((farm.simulation.npkK || 24) - 0.03, 2, 80);
+    }
+
     if (tick % 12 === 0) {
       farm.lastWeather = await fetchWeatherSnapshot(city);
     }
@@ -89,6 +122,7 @@ function createSimulator(io, getAlertsCallback) {
       farmId: farm._id.toString(),
       simulation: farm.simulation,
       irrigation: farm.irrigation,
+      fertigation: farm.fertigation,
       pump: farm.pump,
       lastWeather: farm.lastWeather,
       rules,

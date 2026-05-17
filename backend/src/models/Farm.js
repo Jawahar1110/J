@@ -45,6 +45,25 @@ const pumpHealthSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const fertigationStateSchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: ["ON", "OFF", "SKIPPED", "SCHEDULED"],
+      default: "OFF",
+    },
+    mode: { type: String, enum: ["manual", "auto"], default: "auto" },
+    fertilizerTankLevelPct: { type: Number, default: 100 },
+    npkDesiredMix: {
+      n: { type: Number, default: 10 },
+      p: { type: Number, default: 10 },
+      k: { type: Number, default: 10 },
+    },
+    lastDosedAt: { type: Date },
+  },
+  { _id: false }
+);
+
 const simulationSchema = new mongoose.Schema(
   {
     soilMoisturePct: { type: Number, default: 48 },
@@ -94,6 +113,7 @@ const farmSchema = new mongoose.Schema(
     },
     thresholds: { type: thresholdsSchema, default: () => ({}) },
     irrigation: { type: irrigationStateSchema, default: () => ({}) },
+    fertigation: { type: fertigationStateSchema, default: () => ({}) },
     pump: { type: pumpHealthSchema, default: () => ({}) },
     simulation: { type: simulationSchema, default: () => ({}) },
     schedules: [

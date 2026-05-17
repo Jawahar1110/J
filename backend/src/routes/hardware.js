@@ -43,6 +43,12 @@ router.post("/telemetry", async (req, res) => {
     if (typeof pumpWaterLevelPct === "number") farm.simulation.pumpWaterLevelPct = pumpWaterLevelPct;
     if (typeof tankLevelPct === "number") farm.simulation.tankLevelPct = tankLevelPct;
 
+    // Handle soil NPK inputs from ESP32 RS485 NPK Sensor
+    const { npkN, npkP, npkK } = req.body;
+    if (typeof npkN === "number") farm.simulation.npkN = npkN;
+    if (typeof npkP === "number") farm.simulation.npkP = npkP;
+    if (typeof npkK === "number") farm.simulation.npkK = npkK;
+
     await farm.save();
 
     // Broadcast the update in real-time to all connected React clients via WebSockets
@@ -51,6 +57,7 @@ router.post("/telemetry", async (req, res) => {
       io.to(`farm:${farmId}`).emit("farm:telemetry", {
         simulation: farm.simulation,
         irrigation: farm.irrigation,
+        fertigation: farm.fertigation,
         pump: farm.pump,
         lastWeather: farm.lastWeather,
         updatedAt: farm.updatedAt,
@@ -61,6 +68,7 @@ router.post("/telemetry", async (req, res) => {
       success: true,
       message: "Physical hardware telemetry updated successfully",
       irrigationStatus: farm.irrigation.status,
+      fertigationStatus: farm.fertigation?.status || "OFF",
       mode: farm.irrigationModeDesired,
     });
   } catch (err) {
@@ -95,6 +103,8 @@ router.get("/pump-status", async (req, res) => {
       success: true,
       pumpStatus: farm.irrigation.status, // "ON" or "OFF"
       mode: farm.irrigationModeDesired, // "manual" or "auto"
+      fertilizerStatus: farm.fertigation?.status || "OFF",
+      npkDesiredMix: farm.fertigation?.npkDesiredMix || { n: 10, p: 10, k: 10 }
     });
   } catch (err) {
     return res.status(500).json({ error: "Internal server error", details: err.message });
