@@ -6,3 +6,4 @@ dist/
 *.log
 ml-service/__pycache__/
 .pytest_cache/
+backend/env.yaml
