@@ -80,12 +80,16 @@ async function bootstrap() {
 
   const { sampleFarm } = createSimulator(io, (farm, rules) => processFarmAlerts(io, farm, rules));
 
-  setInterval(async () => {
-    const farms = await Farm.find().limit(160).select("_id");
-    for (const f of farms) {
-      sampleFarm(f._id.toString()).catch(() => {});
-    }
-  }, 4000);
+  if (process.env.DISABLE_SIMULATOR !== "true") {
+    setInterval(async () => {
+      const farms = await Farm.find().limit(160).select("_id");
+      for (const f of farms) {
+        sampleFarm(f._id.toString()).catch(() => {});
+      }
+    }, 4000);
+  } else {
+    console.log("[Simulator] Background IoT Simulator is disabled via environment configuration.");
+  }
 
   const port = process.env.PORT || 5000;
 
