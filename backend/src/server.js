@@ -32,7 +32,7 @@ async function bootstrap() {
 
   app.set("io", io);
 
-  const allowedOrigins = process.env.FRONTEND_ORIGIN ? process.env.FRONTEND_ORIGIN.split(",").map(s => s.trim()) : true;
+  const allowedOrigins = process.env.FRONTEND_ORIGIN === "*" ? "*" : (process.env.FRONTEND_ORIGIN ? process.env.FRONTEND_ORIGIN.split(",").map(s => s.trim()) : true);
   app.use(cors({ origin: allowedOrigins }));
   app.use(express.json());
 
@@ -45,6 +45,13 @@ async function bootstrap() {
   app.use("/api/community", forumRoutes);
   app.use("/api/market", marketRoutes);
   app.use("/api/hardware", hardwareRoutes);
+
+  const path = require("path");
+  app.use(express.static(path.join(__dirname, "../../frontend/dist")));
+  app.get("*", (req, res, next) => {
+    if (req.url.startsWith('/api')) return next();
+    res.sendFile(path.join(__dirname, "../../frontend/dist/index.html"));
+  });
 
   const uri = process.env.MONGODB_URI || "mongodb://localhost:27017/smart_solar_irrigation";
 
@@ -82,9 +89,13 @@ async function bootstrap() {
 
   if (process.env.DISABLE_SIMULATOR !== "true") {
     setInterval(async () => {
-      const farms = await Farm.find().limit(160).select("_id");
-      for (const f of farms) {
-        sampleFarm(f._id.toString()).catch(() => {});
+      try {
+        const farms = await Farm.find().limit(160).select("_id");
+        for (const f of farms) {
+          sampleFarm(f._id.toString()).catch(() => {});
+        }
+      } catch (err) {
+        console.warn("[Simulator] DB query failed (will retry):", err.message);
       }
     }, 4000);
   } else {

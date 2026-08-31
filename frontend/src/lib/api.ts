@@ -1,6 +1,6 @@
 import axios from "axios";
 
-export const apiBase = import.meta.env.VITE_API_BASE || "http://localhost:5000";
+export const apiBase = import.meta.env.VITE_API_BASE !== undefined ? import.meta.env.VITE_API_BASE : "http://localhost:5000";
 
 export const api = axios.create({
   baseURL: apiBase,

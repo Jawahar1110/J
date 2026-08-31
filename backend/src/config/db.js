@@ -26,7 +26,14 @@ async function connectDB(preferredUri) {
     console.log("[mongo] Using in-memory MongoDB via mongodb-memory-server");
   }
 
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 15000,  // wait up to 15s to find a server
+    socketTimeoutMS: 45000,           // close sockets after 45s of inactivity
+    connectTimeoutMS: 15000,          // how long to wait for initial connection
+    heartbeatFrequencyMS: 10000,      // check server health every 10s
+    retryWrites: true,
+    retryReads: true,
+  });
 }
 
 async function disconnectDB() {

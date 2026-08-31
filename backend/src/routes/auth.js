@@ -178,11 +178,19 @@ router.post("/verify-otp", async (req, res) => {
     let approved = false;
 
     // 1. Accept development bypass
-    if (otp === "123456") {
+    if (otp === "123456" || otp === 123456 || String(otp) === "123456") {
       approved = true;
     }
-    // 2. Twilio Verify API check
-    else if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SERVICE_SID) {
+
+    // 2. Database OTP check (Mock SMS generated in console logs)
+    if (!approved && user.otpCode && user.otpExpiresAt && user.otpExpiresAt >= new Date()) {
+      if (String(user.otpCode) === String(otp)) {
+        approved = true;
+      }
+    }
+
+    // 3. Twilio Verify API check (Real SMS delivery)
+    if (!approved && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_VERIFY_SERVICE_SID) {
       try {
         const twilio = require("twilio")(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
         let formattedPhone = phone.trim();
@@ -195,21 +203,13 @@ router.post("/verify-otp", async (req, res) => {
         }
         const check = await twilio.verify.v2.services(process.env.TWILIO_VERIFY_SERVICE_SID)
           .verificationChecks
-          .create({ to: formattedPhone, code: otp });
+          .create({ to: formattedPhone, code: String(otp) });
 
         if (check.status === "approved" || check.valid === true) {
           approved = true;
         }
       } catch (err) {
         console.error("[Twilio Verify Check Error]:", err.message);
-      }
-    }
-    // 3. Database OTP check (Standard simulated flow fallback)
-    else {
-      if (user.otpCode && user.otpExpiresAt && user.otpExpiresAt >= new Date()) {
-        if (user.otpCode === otp) {
-          approved = true;
-        }
       }
     }
 
