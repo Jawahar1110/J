@@ -2,13 +2,14 @@ const CropProfile = require("../models/CropProfile");
 const { CROP_PRESETS } = require("../data/cropPresets");
 
 function moistureThresholdForCrop(crop, stage) {
-  const s = crop.stages;
-  if (stage === "flowering") return s.floweringMoistureMin;
-  if (stage === "fruiting") return s.fruitingMoistureMin;
-  return s.vegetativeMoistureMin;
+  const s = crop?.stages || {};
+  if (stage === "flowering") return s.floweringMoistureMin ?? 45;
+  if (stage === "fruiting") return s.fruitingMoistureMin ?? 40;
+  return s.vegetativeMoistureMin ?? 35;
 }
 
 async function loadCrop(slug) {
+  if (!slug) return null;
   const c = await CropProfile.findOne({ slug }).lean();
   if (c) return c;
   const preset = CROP_PRESETS.find((x) => x.slug === slug);
@@ -40,7 +41,7 @@ async function evaluateAutomation(farmDoc) {
     : t.moistureLowPct ?? 35;
 
   const rainSkip = rainProb >= (t.rainSkipProbPct ?? 60);
-  const tdsCritical = crop ? tds > (crop.stages.tdsLimitPpm || t.tdsSafePpm) : tds > (t.tdsSafePpm ?? 1200);
+  const tdsCritical = crop ? tds > (crop.stages?.tdsLimitPpm || t.tdsSafePpm || 1200) : tds > (t.tdsSafePpm ?? 1200);
 
   let decision = irrigation.status || "OFF";
   let skipReason = irrigation.skipReason || "";

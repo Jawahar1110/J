@@ -60,35 +60,44 @@ router.get("/", async (req, res) => {
 });
 
 router.get("/community-summary", async (req, res) => {
-  const farms = await Farm.find().limit(120).lean();
-  const anonymized = farms.map((f) => ({
-    id: f._id,
-    region: f.regionLabel,
-    litersPerWeekPerAcre: f.irrigationHistorySummary?.litersThisWeek / Math.max(f.farmSizeAcres, 0.25),
-    efficiencyScore: f.irrigationHistorySummary?.efficiencyScore ?? 0.7,
-    moisture: f.simulation?.soilMoisturePct ?? 0,
-    waterStressRisk: Math.max(0, 60 - (f.simulation?.soilMoisturePct ?? 0)) / 100,
-  }));
+  try {
+    const farms = await Farm.find().limit(120).lean();
+    const anonymized = farms.map((f) => {
+      const acres = Math.max(Number(f.farmSizeAcres) || 1, 0.25);
+      const liters = Number(f.irrigationHistorySummary?.litersThisWeek) || 4000;
+      const moisture = typeof f.simulation?.soilMoisturePct === "number" ? f.simulation.soilMoisturePct : 40;
+      return {
+        id: f._id,
+        region: f.regionLabel || "General Cluster",
+        litersPerWeekPerAcre: Math.round(liters / acres),
+        efficiencyScore: f.irrigationHistorySummary?.efficiencyScore ?? 0.75,
+        moisture,
+        waterStressRisk: Math.max(0, 60 - moisture) / 100,
+      };
+    });
 
-  const usagePerAcre = anonymized.map((x) => x.litersPerWeekPerAcre);
-  const avgUsage = usagePerAcre.length
-    ? usagePerAcre.reduce((a, b) => a + b, 0) / usagePerAcre.length
-    : 0;
-  const avgEff =
-    anonymized.reduce((acc, cur) => acc + cur.efficiencyScore, 0) / Math.max(anonymized.length, 1);
+    const usagePerAcre = anonymized.map((x) => x.litersPerWeekPerAcre);
+    const avgUsage = usagePerAcre.length
+      ? Math.round(usagePerAcre.reduce((a, b) => a + b, 0) / usagePerAcre.length)
+      : 2100;
+    const avgEff =
+      anonymized.reduce((acc, cur) => acc + cur.efficiencyScore, 0) / Math.max(anonymized.length, 1);
 
-  return res.json({
-    aggregates: anonymized,
-    kpis: {
-      avgLitersPerAcreWeek: avgUsage,
-      avgEfficiencyScore: avgEff,
-      farmCount: anonymized.length,
-    },
-    waterBalance: {
-      communityTankPct: boundedAvg(anonymized.map((x) => 70 - x.waterStressRisk * 30)),
-      trend: "+2.5% WoW",
-    },
-  });
+    return res.json({
+      aggregates: anonymized,
+      kpis: {
+        avgLitersPerAcreWeek: avgUsage,
+        avgEfficiencyScore: Math.round(avgEff * 100) / 100,
+        farmCount: anonymized.length,
+      },
+      waterBalance: {
+        communityTankPct: boundedAvg(anonymized.map((x) => 70 - x.waterStressRisk * 30)),
+        trend: "+2.5% WoW",
+      },
+    });
+  } catch (err) {
+    return res.status(500).json({ message: "Failed to load community summary", error: err.message });
+  }
 });
 
 router.get("/crops/catalog", async (req, res) => {

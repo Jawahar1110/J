@@ -113,4 +113,14 @@ async function bootstrap() {
   });
 }
 
-bootstrap().catch(() => {});
+process.on("unhandledRejection", (reason) => {
+  console.error("[Process] Unhandled Promise Rejection:", reason);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Process] Uncaught Exception:", err.message);
+});
+
+bootstrap().catch((err) => {
+  console.error("[Bootstrap Error]:", err.message);
+});
