@@ -69,11 +69,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const stillValid = persisted && farmList.some((farm) => farm._id === persisted);
         selectFarm(stillValid ? persisted : farmList[0]?._id ?? null);
       })
-      .catch(() => {
-        localStorage.removeItem(STORAGE_TOKEN);
-        attachAuth(null);
-        setToken(null);
-        selectFarm(null);
+      .catch((err) => {
+        // Only invalidate local session if the token was explicitly rejected by the server as 401
+        if (err?.response?.status === 401) {
+          localStorage.removeItem(STORAGE_TOKEN);
+          attachAuth(null);
+          setToken(null);
+          selectFarm(null);
+        }
       });
   }, [token, selectFarm]);
 

@@ -7,32 +7,33 @@ const { authLimiter } = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
+const JWT_SECRET = process.env.JWT_SECRET || "smart_solar_default_jwt_secret_2026_super_secure";
+
 function sign(user) {
   return jwt.sign(
     { role: user.role },
-    process.env.JWT_SECRET || "smart_solar_default_jwt_secret_2026",
+    JWT_SECRET,
     { subject: user._id.toString(), expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
   );
 }
 
-router.use(authLimiter);
-
-router.post("/register", async (req, res) => {
+router.post("/register", authLimiter, async (req, res) => {
   try {
     const { email, password, name, role, farmName, location } = req.body;
     if (!email || !password || !name) {
       return res.status(400).json({ message: "email, password, name required" });
     }
-    const exists = await User.findOne({ email });
+    const cleanEmail = email.toLowerCase().trim();
+    const exists = await User.findOne({ email: cleanEmail });
     if (exists) return res.status(409).json({ message: "Email already registered." });
     const passwordHash = await User.hashPassword(password);
     const user = await User.create({
-      email,
+      email: cleanEmail,
       passwordHash,
-      name,
+      name: name.trim(),
       role: role === "admin" ? "farmer" : role || "farmer",
-      farmName,
-      location,
+      farmName: farmName || "",
+      location: location || "",
     });
     const demoFarm = await Farm.create({
       owner: user._id,
@@ -50,13 +51,17 @@ router.post("/register", async (req, res) => {
   }
 });
 
-router.post("/login", async (req, res) => {
+router.post("/login", authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email: email?.toLowerCase?.() ?? email });
-    if (!user) return res.status(401).json({ message: "Invalid credentials." });
+    if (!email || !password) {
+      return res.status(400).json({ message: "Email and password required." });
+    }
+    const cleanEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: cleanEmail });
+    if (!user) return res.status(401).json({ message: "Invalid email or password." });
     const ok = await user.comparePassword(password);
-    if (!ok) return res.status(401).json({ message: "Invalid credentials." });
+    if (!ok) return res.status(401).json({ message: "Invalid email or password." });
     const farms = await Farm.find({ owner: user._id }).select("_id name");
     const token = sign(user);
     return res.json({
@@ -86,7 +91,7 @@ router.get("/me", auth(true), async (req, res) => {
   });
 });
 
-router.post("/send-otp", async (req, res) => {
+router.post("/send-otp", authLimiter, async (req, res) => {
   try {
     const { phone } = req.body;
     if (!phone) return res.status(400).json({ message: "Phone number required." });
@@ -170,7 +175,7 @@ router.post("/send-otp", async (req, res) => {
   }
 });
 
-router.post("/verify-otp", async (req, res) => {
+router.post("/verify-otp", authLimiter, async (req, res) => {
   try {
     const { phone, otp } = req.body;
     if (!phone || !otp) return res.status(400).json({ message: "Phone and OTP required." });

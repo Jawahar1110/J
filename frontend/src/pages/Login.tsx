@@ -52,8 +52,9 @@ export function LoginPage() {
     try {
       await sendOtp(phone);
       setOtpSent(true);
-    } catch {
-      setError("Failed to send OTP. Please try again.");
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || "Failed to send OTP. Please try again.";
+      setError(msg);
     }
   }
 
@@ -65,8 +66,9 @@ export function LoginPage() {
       else if (tab === "phoneLogin") await loginWithOtp(phone, otp);
       else await register({ email, password, name, role, farmName, location });
       navigate("/", { replace: true });
-    } catch {
-      setError("Unable to authenticate. Check MongoDB/API or credentials.");
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || "Unable to authenticate. Check MongoDB/API or credentials.";
+      setError(msg);
     }
   }
 
