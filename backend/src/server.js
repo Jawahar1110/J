@@ -32,8 +32,10 @@ async function bootstrap() {
 
   app.set("io", io);
 
-  const allowedOrigins = process.env.FRONTEND_ORIGIN === "*" ? "*" : (process.env.FRONTEND_ORIGIN ? process.env.FRONTEND_ORIGIN.split(",").map(s => s.trim()) : true);
-  app.use(cors({ origin: allowedOrigins }));
+  const allowedOrigins = !process.env.FRONTEND_ORIGIN || process.env.FRONTEND_ORIGIN === "*"
+    ? "*"
+    : process.env.FRONTEND_ORIGIN.split(",").map((s) => s.trim());
+  app.use(cors({ origin: allowedOrigins, credentials: allowedOrigins !== "*" }));
   app.use(express.json());
 
   const { apiLimiter } = require("./middleware/rateLimiter");
@@ -50,11 +52,22 @@ async function bootstrap() {
   app.use("/api/hardware", hardwareRoutes);
 
   const path = require("path");
-  app.use(express.static(path.join(__dirname, "../../frontend/dist")));
-  app.get("*", (req, res, next) => {
-    if (req.url.startsWith('/api')) return next();
-    res.sendFile(path.join(__dirname, "../../frontend/dist/index.html"));
-  });
+  // Support both: deployed from repo root OR from backend/ folder
+  const distCandidates = [
+    path.join(__dirname, "../../frontend/dist"),  // when run from repo root
+    path.join(__dirname, "../../../frontend/dist"), // edge case
+  ];
+  const fs = require("fs");
+  const distPath = distCandidates.find((p) => fs.existsSync(p)) || distCandidates[0];
+  if (fs.existsSync(distPath)) {
+    app.use(express.static(distPath));
+    app.get("*", (req, res, next) => {
+      if (req.url.startsWith("/api")) return next();
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  } else {
+    console.warn("[Static] frontend/dist not found — API-only mode");
+  }
 
   const uri = process.env.MONGODB_URI || "mongodb://localhost:27017/smart_solar_irrigation";
 

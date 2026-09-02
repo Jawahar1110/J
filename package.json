@@ -1,0 +1,14 @@
+{
+  "name": "agrismart",
+  "version": "1.0.0",
+  "description": "AI-Based Smart Solar Irrigation Platform",
+  "scripts": {
+    "build": "cd frontend && npm install && npm run build",
+    "start": "node backend/src/server.js",
+    "install:backend": "cd backend && npm install",
+    "postinstall": "npm run install:backend"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
