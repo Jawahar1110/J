@@ -5,6 +5,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 import { ThemeModeProvider } from "./context/ThemeModeContext";
+import { Analytics } from "@vercel/analytics/react";
 import "./i18n";
 import "./index.css";
 
@@ -14,6 +15,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <AuthProvider>
         <ThemeModeProvider>
           <App />
+          <Analytics />
         </ThemeModeProvider>
       </AuthProvider>
     </BrowserRouter>

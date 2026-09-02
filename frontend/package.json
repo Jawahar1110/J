@@ -16,6 +16,7 @@
     "@emotion/styled": "^11.13.5",
     "@mui/icons-material": "^6.1.6",
     "@mui/material": "^6.1.6",
+    "@vercel/analytics": "^2.0.1",
     "axios": "^1.7.7",
     "i18next": "^23.15.2",
     "jspdf": "^2.5.2",
