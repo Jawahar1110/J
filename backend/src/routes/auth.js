@@ -3,16 +3,19 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const Farm = require("../models/Farm");
 const { auth } = require("../middleware/auth");
+const { authLimiter } = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
 function sign(user) {
   return jwt.sign(
     { role: user.role },
-    process.env.JWT_SECRET,
+    process.env.JWT_SECRET || "smart_solar_default_jwt_secret_2026",
     { subject: user._id.toString(), expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
   );
 }
+
+router.use(authLimiter);
 
 router.post("/register", async (req, res) => {
   try {

@@ -36,8 +36,11 @@ async function bootstrap() {
   app.use(cors({ origin: allowedOrigins }));
   app.use(express.json());
 
+  const { apiLimiter } = require("./middleware/rateLimiter");
+
   app.get("/health", (_req, res) => res.json({ ok: true, service: "solar-irrigation-api" }));
 
+  app.use("/api", apiLimiter);
   app.use("/api/auth", authRoutes);
   app.use("/api/users", usersRoutes);
   app.use("/api/farms", farmsRoutes);
